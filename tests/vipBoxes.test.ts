@@ -18,7 +18,8 @@ describe.each(Object.keys(stadiumConfigs))('VIP boxes at %s', (name) => {
   const { stadium, tickets, vip } = venue(name);
 
   it('exist, on the main stand, with some still free', () => {
-    expect(vip.boxes.length).toBeGreaterThanOrEqual(4);
+    // One box per block of the main stand: a small cinema hall has only three blocks.
+    expect(vip.boxes.length).toBeGreaterThanOrEqual(Math.min(4, stadium.sections.length));
     expect(new Set(vip.boxes.map((b) => stadium.sections[b.section].side)).size).toBe(1);
     expect(vip.nearestFree()).not.toBeNull();
   });

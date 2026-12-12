@@ -197,7 +197,7 @@ export interface SurroundingBuilding {
 export type CornerStyle = 'round' | 'square';
 
 /** What is played in the middle. Decides the playing surface and the words the UI uses for it. */
-export type Sport = 'football' | 'cricket' | 'basketball' | 'f1';
+export type Sport = 'football' | 'cricket' | 'basketball' | 'f1' | 'cinema';
 
 export interface StadiumConfig {
   name: string;

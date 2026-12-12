@@ -1,7 +1,7 @@
 import { loadVenueList, venueParam } from '../data/venue';
 import { escapeHtml } from './labels';
 
-const SPORT_LABEL: Record<string, string> = { football: 'Football', cricket: 'Cricket', basketball: 'Basketball', f1: 'Formula 1' };
+const SPORT_LABEL: Record<string, string> = { football: 'Football', cricket: 'Cricket', basketball: 'Basketball', f1: 'Formula 1', cinema: 'Cinema' };
 
 /**
  * A select in the top bar listing every venue, grouped by sport. Choosing one reloads the page

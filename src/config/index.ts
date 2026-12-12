@@ -3,6 +3,7 @@ import { fourStandsExample } from './examples/fourStands.ts';
 import { stadiumConfig } from './stadiumConfig.ts';
 import { basketballArena } from './sports/basketball.ts';
 import { cricketGround } from './sports/cricket.ts';
+import { cinemaHall } from './sports/cinema.ts';
 import { f1Grandstand } from './sports/f1.ts';
 import { stJamesPark } from './venues/stJamesPark.ts';
 
@@ -14,4 +15,5 @@ export const stadiumConfigs: Record<string, StadiumConfig> = {
   cricket: cricketGround,
   basketball: basketballArena,
   f1: f1Grandstand,
+  cinema: cinemaHall,
 };

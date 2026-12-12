@@ -679,6 +679,65 @@ function buildF1(data: StadiumData, maxAnisotropy: number): THREE.Group {
   return g;
 }
 
+/* ---------- cinema ---------- */
+
+/** What plays on the screen: a soft night-sky gradient with a title card, not a real film. */
+function screenPicture(maxAnisotropy: number): THREE.CanvasTexture {
+  const [c, ctx] = canvas(1024, 440);
+  const sky = ctx.createLinearGradient(0, 0, 0, 440);
+  sky.addColorStop(0, '#0b1a3a');
+  sky.addColorStop(0.6, '#3b2a6b');
+  sky.addColorStop(1, '#f08a4b');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, 1024, 440);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  for (let i = 0; i < 90; i++) ctx.fillRect((i * 397) % 1024, (i * 131) % 260, 2, 2);
+  ctx.fillStyle = '#1a1030';
+  ctx.beginPath();
+  ctx.moveTo(0, 440);
+  for (let x = 0; x <= 1024; x += 64) ctx.lineTo(x, 360 - 50 * Math.abs(Math.sin(x / 170)));
+  ctx.lineTo(1024, 440);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 54px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('NOW SHOWING', 512, 200);
+  return texture(c, maxAnisotropy);
+}
+
+/**
+ * The front of a cinema auditorium: a dark carpeted floor, a low stage and a large screen in a
+ * black masking frame, across the floor from the seats (which face -z).
+ */
+function buildCinema(data: StadiumData, maxAnisotropy: number): THREE.Group {
+  const g = new THREE.Group();
+  const structures = new THREE.Group();
+  structures.name = 'venue-structures';
+  const len = data.pitch.length;
+  const back = -data.pitch.width / 2;
+  const floor = flat(len + 14, data.pitch.width + 24, new THREE.MeshStandardMaterial({ color: 0x2a1d24, roughness: 1 }), 0, 4, 0.01);
+  const black = new THREE.MeshStandardMaterial({ color: 0x0c0c0f, roughness: 0.95 });
+  const stage = box(len + 2, 0.9, 2.2, new THREE.MeshStandardMaterial({ color: 0x1b1b22, roughness: 0.8 }), 0, 0.45, back + 1.1);
+  const screenW = len;
+  const screenH = screenW / 2.39 + 0.6;
+  const screenY = 1.4 + screenH / 2;
+  const frame = box(screenW + 1.6, screenH + 1.4, 0.4, black, 0, screenY, back - 0.3);
+  const screen = new THREE.Mesh(
+    new THREE.PlaneGeometry(screenW, screenH),
+    new THREE.MeshStandardMaterial({ map: screenPicture(maxAnisotropy), emissive: 0xffffff, emissiveIntensity: 0.9, emissiveMap: screenPicture(maxAnisotropy), roughness: 1 }),
+  );
+  screen.name = 'cinema-screen';
+  screen.position.set(0, screenY, back - 0.08);
+  // Side walls with low step lights, so the hall reads as a room from the seats.
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x3a2430, roughness: 0.9 });
+  const walls = [-1, 1].map((s) => box(0.4, screenY + screenH / 2 + 1, data.pitch.width + 4, wallMat, s * (len / 2 + 3), (screenY + screenH / 2 + 1) / 2, back + (data.pitch.width + 4) / 2 - 0.5));
+  const glow = new THREE.MeshStandardMaterial({ color: 0x201010, emissive: 0xffb347, emissiveIntensity: 1 });
+  const lights = [-1, 1].flatMap((s) => [0, 1, 2, 3].map((i) => box(0.1, 0.12, 0.5, glow, s * (len / 2 + 2.75), 0.6, back + 2 + i * 3, false)));
+  structures.add(frame, ...walls);
+  g.add(floor, stage, screen, ...lights, structures);
+  return g;
+}
+
 /** The playing surface for a sport other than football. */
 export function buildSurface(data: StadiumData, maxAnisotropy: number): THREE.Group {
   const g =
@@ -686,7 +745,9 @@ export function buildSurface(data: StadiumData, maxAnisotropy: number): THREE.Gr
       ? buildCricket(data, maxAnisotropy)
       : data.sport === 'basketball'
         ? buildBasketball(data, maxAnisotropy)
-        : buildF1(data, maxAnisotropy);
+        : data.sport === 'cinema'
+          ? buildCinema(data, maxAnisotropy)
+          : buildF1(data, maxAnisotropy);
   g.name = 'pitch';
   return g;
 }

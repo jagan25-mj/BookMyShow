@@ -66,6 +66,17 @@ const WORDS: Record<Sport, SportWords> = {
     ticket: 'Race weekend ticket',
     perk: 'Paddock tour and a pit-lane walk',
   },
+  cinema: {
+    sport: 'cinema',
+    field: 'screen',
+    edge: 'bottom of the screen',
+    endZone: 'Side',
+    centre: 'screen',
+    centreButton: 'Centre screen',
+    high: null,
+    ticket: 'Movie ticket',
+    perk: 'Recliner seats, popcorn combo and a drink',
+  },
 };
 
 export function sportOf(data: Pick<StadiumData, 'sport'>): Sport {
