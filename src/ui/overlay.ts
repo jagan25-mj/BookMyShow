@@ -4,14 +4,21 @@ import type { Actions } from '../state/actions';
 import type { AppState, AppStore, Mode } from '../state/store';
 import { escapeHtml, seatNumbers } from './labels';
 
-const HINTS: Record<Mode, string> = {
+const DEFAULT_HINTS: Record<Mode, string> = {
   orbit: 'Click a section to zoom in',
   section: 'Click a seat to see its view',
   seat: 'Drag to look around · arrow keys change seat',
 };
 
 /** Controls drawn over the 3D view: back button, seat-view toolbar and a context hint. */
-export function mountOverlay(root: HTMLElement, stadium: Stadium, store: AppStore, actions: Actions): void {
+export function mountOverlay(
+  root: HTMLElement,
+  stadium: Stadium,
+  store: AppStore,
+  actions: Actions,
+  hintText: Partial<Record<Mode, string>> = {},
+): void {
+  const HINTS = { ...DEFAULT_HINTS, ...hintText };
   const w = wordsFor(stadium.data);
   root.innerHTML = `
     <div class="overlay-top">

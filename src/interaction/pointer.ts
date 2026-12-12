@@ -19,6 +19,13 @@ export class PointerInput {
   private readonly ndcVec = new THREE.Vector2();
   /** VIP box a seat belongs to, if any: its seats are sold with the box. */
   vipBoxOf: (ref: SeatRef) => VipBox | null = () => null;
+  /**
+   * Embedding hook: when set, clicking a free seat in section or seat view calls this instead of
+   * flying to the seat (the booking site uses it to add or remove the seat from a selection).
+   */
+  onSeatClick: ((ref: SeatRef) => void) | null = null;
+  /** Embedding hook: the status line, and the hint under it, shown for a seat in its tooltip. */
+  seatStatus: ((ref: SeatRef) => { text: string; free: boolean; hint: string }) | null = null;
 
   constructor(
     private readonly dom: HTMLElement,
@@ -125,6 +132,15 @@ export class PointerInput {
       );
     }
     const n = seatNumbers(this.stadium, ref);
+    const custom = this.seatStatus?.(ref);
+    if (custom) {
+      return (
+        `<strong>Section ${escapeHtml(n.section)} · Row ${escapeHtml(n.row)} · Seat ${n.seat}</strong>` +
+        this.categoryLine(ref.section, ref) +
+        `<span class="${custom.free ? 'status-free' : 'status-sold'}">${escapeHtml(custom.text)}</span>` +
+        `<span class="muted">${escapeHtml(custom.hint)}</span>`
+      );
+    }
     const reason = this.blocked(ref);
     const verb = this.store.get().mode === 'seat' ? 'Click to move to this seat' : 'Click to view from this seat';
     return (
@@ -146,6 +162,10 @@ export class PointerInput {
     }
     // In section view a click flies into the seat; in seat view it jumps to the clicked seat.
     const seat = this.picker.seat(hit);
+    if (seat && this.onSeatClick && !this.blocked(seat)) {
+      this.onSeatClick(seat);
+      return;
+    }
     if (seat && this.blocked(seat)) {
       // Explain on touch too, where there is no hover tooltip.
       this.tooltip.show(this.seatTip(seat), x, y);

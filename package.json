@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:webkit": "playwright test --project=webkit-desktop --project=webkit-iphone",
     "test:firefox": "playwright test --project=firefox-desktop --project=firefox-phone-size",
-    "test:browsers": "npm run test:webkit && npm run test:firefox"
+    "test:browsers": "npm run test:webkit && npm run test:firefox",
+    "build:embed": "vite build --config vite.embed.config.ts"
   },
   "dependencies": {
     "three": "^0.187.0"

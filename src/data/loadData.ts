@@ -219,6 +219,13 @@ async function fetchJson(path: string): Promise<unknown> {
   return res.json();
 }
 
+/** A Stadium from stadium.json already fetched (for embedding, where the URL is the host's). */
+export function stadiumFromJson(raw: unknown): Stadium {
+  const data = upgrade(raw);
+  validate(data);
+  return new Stadium(data);
+}
+
 export async function loadStadium(): Promise<Stadium> {
   const data = upgrade(await fetchJson('stadium.json'));
   validate(data);
