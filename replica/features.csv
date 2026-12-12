@@ -1,0 +1,31 @@
+feature,area,priority,original,clone,notes
+Pick a city (search and detect location),discovery,must,yes,no,
+Home rails by category for the city,discovery,must,yes,no,
+Search events venues and categories,discovery,must,yes,no,
+Category listing with filters (type date price language),discovery,must,yes,no,
+Event detail page (info card and Book CTA),events,must,yes,no,
+Pick a show (date and time) with availability legend,booking,must,yes,no,
+Ticket types with quantity (no seats),booking,must,yes,no,for standing or general admission
+2D seat map by price band,booking,must,yes,no,also our fallback for the 3D map
+3D stadium seat selection with live availability,booking,must,no,partial,our differentiator; engine exists and inventory is mock
+View from the seat before buying,booking,must,no,yes,exists today
+Temporary seat hold with countdown,booking,must,yes,partial,client-only today
+Sign in with email or Google,accounts,must,yes,no,
+Review order with fees and taxes,checkout,must,yes,partial,demo today
+Online payment with server verification,checkout,must,yes,no,Razorpay
+Booking confirmation with QR ticket,tickets,must,yes,partial,meaningless code today
+Booking history,accounts,must,yes,no,
+Cancellation and refunds,accounts,should,yes,no,
+Offers and promo codes,offers,should,yes,no,
+Notifications (email and in-app),notifications,should,yes,no,
+I'm interested and share,events,could,yes,no,
+Food to the seat,event day,could,yes,partial,demo today
+Stadium facilities (gates exits washrooms parking),event day,could,no,yes,exists today
+Organizer: create event and pricing,organizer,must,yes,no,their organizer product is ListYourShow
+Organizer: check-in scanner,organizer,should,yes,no,
+Admin: events stadiums bookings users refunds,admin,must,yes,no,
+Analytics and revenue reports,admin,should,yes,no,
+Streaming of films (rent or buy),stream,could,yes,skip,licensed film catalogue is out of scope
+Bank and wallet partner offers,offers,could,yes,skip,their partner deals are not part of the product
+Gift cards,offers,could,yes,skip,needs a payments licence partner
+Real event catalogue and posters,content,could,yes,skip,their content and imagery; we use our own seeds
