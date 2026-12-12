@@ -29,6 +29,17 @@
         "$env:STADIUM_CONFIG='st-james-park'; npx.cmd vite --port 5177 --strictPort"
       ],
       "port": 5177
+    },
+    {
+      "name": "web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "web"
+      ],
+      "port": 3000
     }
   ]
 }

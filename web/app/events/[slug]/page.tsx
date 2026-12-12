@@ -1,0 +1,67 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Hero } from "@/components/Cards";
+import { dateTimeLabel, rupees } from "@/lib/format";
+import { eventBySlug } from "@/lib/queries";
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  const e = await eventBySlug((await params).slug);
+  return { title: e?.title ?? "Event" };
+}
+
+export default async function EventPage({ params }: { params: Promise<{ slug: string }> }) {
+  const e = await eventBySlug((await params).slug);
+  if (!e || e.movie_id) notFound();
+  const free = e.prices.reduce((n, p) => n + p.free, 0);
+  const past = new Date(e.starts_at) < new Date();
+  return (
+    <>
+      <Hero hue={e.hero_hue}>
+        <p className="eyebrow text-white/60">{e.category}</p>
+        <h1 className="mt-2 max-w-3xl font-display text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl">{e.title}</h1>
+        {e.tagline && <p className="mt-3 text-lg text-white/80">{e.tagline}</p>}
+        <dl className="mt-6 grid max-w-2xl gap-4 text-sm sm:grid-cols-3">
+          <div><dt className="text-white/60">When</dt><dd className="font-semibold">{dateTimeLabel(e.starts_at)}</dd></div>
+          <div><dt className="text-white/60">Where</dt><dd className="font-semibold">{e.venue_name}, {e.city}</dd></div>
+          <div><dt className="text-white/60">Seats left</dt><dd className="font-semibold">{free.toLocaleString("en-IN")} of {e.seat_count.toLocaleString("en-IN")}</dd></div>
+        </dl>
+        <div className="mt-8">
+          {e.status === "on_sale" && !past && free > 0 ? (
+            <Link href={`/book/${e.id}`} className="btn bg-flare px-7 py-3 text-base text-ink hover:bg-white" data-testid="book-now">
+              Pick seats in 3D
+            </Link>
+          ) : (
+            <span className="btn cursor-default bg-white/15 text-white">{e.status === "cancelled" ? "Cancelled" : "Sold out"}</span>
+          )}
+        </div>
+      </Hero>
+      <div className="mx-auto grid max-w-6xl gap-8 px-5 py-10 md:grid-cols-[1fr_340px]">
+        <section>
+          <h2 className="font-display text-2xl font-bold">About</h2>
+          <p className="mt-3 max-w-2xl text-muted">{e.description ?? "Details to follow."}</p>
+          <ul className="mt-6 space-y-2 text-sm">
+            <li><b>Duration:</b> about {Math.round(e.duration_min / 30) / 2} hours</li>
+            {e.age_limit && <li><b>Age:</b> {e.age_limit}+</li>}
+            <li><b>Venue:</b> {e.stadium_name}{e.address ? `, ${e.address}` : ""}</li>
+            <li><b>Up to</b> {e.max_per_order} tickets per booking</li>
+          </ul>
+        </section>
+        <aside className="rounded-2xl border border-line bg-card p-5" aria-labelledby="prices">
+          <h2 id="prices" className="font-display text-lg font-bold">Ticket prices</h2>
+          <ul className="mt-3 divide-y divide-line">
+            {e.prices.map((p) => (
+              <li key={p.price_category} className="flex items-center justify-between py-3 text-sm">
+                <span>
+                  <span className="font-semibold">{p.label}</span>
+                  <span className="block text-xs text-muted">{p.free ? `${p.free.toLocaleString("en-IN")} left` : "Sold out"}</span>
+                </span>
+                <span className="font-semibold">{rupees(p.price_paise)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs text-muted">Plus a convenience fee per ticket and GST on the fee, shown before you confirm.</p>
+        </aside>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,68 @@
+import Link from "next/link";
+import { signOutAction } from "@/app/actions/auth";
+import { cities, currentCity } from "@/lib/queries";
+import { currentUser } from "@/lib/session";
+import { NavLink } from "./NavLink";
+
+export async function SiteHeader() {
+  const [user, city, all] = await Promise.all([currentUser(), currentCity(), cities()]);
+  return (
+    <header className="sticky top-0 z-40 border-b border-white/10 bg-ink text-white">
+      <div className="mx-auto flex max-w-6xl items-center gap-4 px-5 py-3">
+        <Link href="/" className="flex items-center gap-2" aria-label="Grandstand home">
+          <span aria-hidden className="grid h-8 w-8 place-items-center rounded-lg bg-flare font-display text-lg font-black text-ink">G</span>
+          <span className="font-display text-xl font-bold tracking-tight">Grandstand</span>
+        </Link>
+        <nav aria-label="Main" className="ml-4 hidden items-center gap-1 sm:flex">
+          <NavLink href="/movies">Movies</NavLink>
+          <NavLink href="/events">Sports &amp; live</NavLink>
+        </nav>
+        <div className="ml-auto flex items-center gap-2">
+          <details className="relative">
+            <summary className="cursor-pointer list-none rounded-full border border-white/20 px-3 py-1.5 text-sm hover:border-white/60" data-testid="city-picker">
+              <span className="sr-only">City: </span>
+              {city.name} <span aria-hidden>▾</span>
+            </summary>
+            <ul className="absolute right-0 mt-2 w-48 overflow-hidden rounded-xl border border-line bg-card py-1 text-ink shadow-xl">
+              {all.map((c) => (
+                <li key={c.slug}>
+                  <a href={`/city/${c.slug}`} className={`block px-4 py-2 text-sm hover:bg-brand-soft ${c.slug === city.slug ? "font-semibold text-brand" : ""}`}>
+                    {c.name}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </details>
+          {user ? (
+            <details className="relative">
+              <summary className="flex cursor-pointer list-none items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-sm hover:bg-white/20" data-testid="user-menu">
+                <span aria-hidden className="grid h-6 w-6 place-items-center rounded-full bg-brand text-xs font-bold">{user.name.slice(0, 1).toUpperCase()}</span>
+                <span className="hidden max-w-32 truncate sm:inline">{user.name}</span>
+              </summary>
+              <ul className="absolute right-0 mt-2 w-56 overflow-hidden rounded-xl border border-line bg-card py-1 text-sm text-ink shadow-xl">
+                <li className="border-b border-line px-4 py-2 text-xs text-muted">{user.email}</li>
+                <li><Link className="block px-4 py-2 hover:bg-brand-soft" href="/bookings">My bookings</Link></li>
+                <li><Link className="block px-4 py-2 hover:bg-brand-soft" href="/profile">Profile &amp; notifications</Link></li>
+                {(user.role === "organizer" || user.role === "admin") && (
+                  <li><Link className="block px-4 py-2 hover:bg-brand-soft" href="/organizer">Organizer dashboard</Link></li>
+                )}
+                {user.role === "admin" && <li><Link className="block px-4 py-2 hover:bg-brand-soft" href="/admin">Admin</Link></li>}
+                <li className="border-t border-line">
+                  <form action={signOutAction}>
+                    <button className="block w-full px-4 py-2 text-left hover:bg-brand-soft">Sign out</button>
+                  </form>
+                </li>
+              </ul>
+            </details>
+          ) : (
+            <Link href="/sign-in" className="btn bg-white px-4 py-1.5 text-ink hover:bg-flare">Sign in</Link>
+          )}
+        </div>
+      </div>
+      <nav aria-label="Main (mobile)" className="flex gap-1 border-t border-white/10 px-3 py-1.5 sm:hidden">
+        <NavLink href="/movies">Movies</NavLink>
+        <NavLink href="/events">Sports &amp; live</NavLink>
+      </nav>
+    </header>
+  );
+}

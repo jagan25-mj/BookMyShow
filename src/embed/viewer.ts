@@ -75,6 +75,7 @@ export interface ViewerOptions {
 
 export interface SeatInfo {
   index: number;
+  sectionIndex: number;
   code: string;
   section: string;
   row: string;
@@ -335,7 +336,7 @@ export async function createStadiumViewer(host: HTMLElement, opts: ViewerOptions
       const ref = refOf(index);
       if (!ref) return null;
       const n = seatNumbers(stadium, ref);
-      return { index, code: stadium.id(ref), ...n };
+      return { index, sectionIndex: ref.section, code: stadium.id(ref), ...n };
     },
     destroy() {
       ctx.renderer.setAnimationLoop(null);

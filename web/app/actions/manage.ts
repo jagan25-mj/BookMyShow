@@ -1,0 +1,167 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { dbErrorCode, sql } from "@/lib/db";
+import { organizersFor } from "@/lib/organizers";
+import { currentUser, type User } from "@/lib/session";
+
+async function staff(...roles: User["role"][]): Promise<User> {
+  const u = await currentUser();
+  if (!u || !roles.includes(u.role)) throw new Error("FORBIDDEN");
+  return u;
+}
+
+export type FormState = { error?: string; ok?: string } | undefined;
+
+export async function saveProfile(_prev: FormState, form: FormData): Promise<FormState> {
+  const user = await currentUser();
+  if (!user) return { error: "Please sign in." };
+  const parsed = z
+    .object({
+      name: z.string().trim().min(1, "Enter your name.").max(80),
+      phone: z.string().trim().regex(/^(\+?[0-9]{8,15})?$/, "Enter a phone number of 8 to 15 digits, or leave it empty."),
+      city: z.string().trim().max(40),
+    })
+    .safeParse({ name: form.get("name"), phone: String(form.get("phone") ?? "").replace(/[\s-]/g, ""), city: form.get("city") });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { name, phone, city } = parsed.data;
+  await sql`update profiles set full_name = ${name}, phone = ${phone || null},
+            city_slug = (select slug from cities where slug = ${city}), updated_at = now() where user_id = ${user.id}`;
+  revalidatePath("/profile");
+  return { ok: "Saved." };
+}
+
+export async function markNotificationsRead(): Promise<void> {
+  const user = await currentUser();
+  if (!user) return;
+  await sql`update notifications set read_at = now() where user_id = ${user.id} and read_at is null`;
+  revalidatePath("/profile");
+}
+
+const eventInput = z.object({
+  organizerId: z.string().uuid(),
+  stadiumId: z.string().uuid(),
+  category: z.enum(["cricket", "football", "basketball", "motorsport", "concerts"]),
+  title: z.string().trim().min(3, "Give the event a title.").max(160),
+  tagline: z.string().trim().max(160),
+  description: z.string().trim().max(4000),
+  startsAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Pick a start date and time."),
+  duration: z.coerce.number().int().min(30).max(1440),
+  maxPerOrder: z.coerce.number().int().min(1).max(10),
+  prices: z.array(z.coerce.number().min(0).max(500000)).length(4),
+  publish: z.boolean(),
+});
+
+/** Creates an event, its prices and one inventory row per seat of the venue. */
+export async function createEvent(_prev: FormState, form: FormData): Promise<FormState> {
+  let user: User;
+  try {
+    user = await staff("organizer", "admin");
+  } catch {
+    return { error: "Only organizers can create events." };
+  }
+  const parsed = eventInput.safeParse({
+    organizerId: form.get("organizerId"),
+    stadiumId: form.get("stadiumId"),
+    category: form.get("category"),
+    title: form.get("title"),
+    tagline: form.get("tagline") ?? "",
+    description: form.get("description") ?? "",
+    startsAt: form.get("startsAt"),
+    duration: form.get("duration"),
+    maxPerOrder: form.get("maxPerOrder"),
+    prices: ["A", "B", "C", "D"].map((c) => form.get(`price${c}`)),
+    publish: form.get("publish") === "on",
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const d = parsed.data;
+  if (!(await organizersFor(user)).some((o) => o.id === d.organizerId)) return { error: "You can't create events for that organizer." };
+  // The form's time is India time.
+  const startsAt = new Date(`${d.startsAt}:00+05:30`);
+  if (startsAt.getTime() < Date.now() + 3600_000) return { error: "The start time must be at least an hour from now." };
+  const slug = `${d.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80)}-${Math.random().toString(36).slice(2, 7)}`;
+  let id: string;
+  try {
+    const rows = await sql`
+      insert into events (organizer_id, category_slug, stadium_id, title, slug, tagline, description, starts_at, duration_min, max_per_order, status, hero_hue)
+      values (${d.organizerId}, ${d.category}, ${d.stadiumId}, ${d.title}, ${slug}, ${d.tagline || null}, ${d.description || null},
+              ${startsAt.toISOString()}, ${d.duration}, ${d.maxPerOrder}, ${d.publish ? "on_sale" : "draft"}, ${Math.floor(Math.random() * 360)})
+      returning id`;
+    id = rows[0].id;
+    const labels = ["VIP", "Premium", "Standard", "Value"];
+    const fees = [60, 40, 30, 20];
+    for (const [i, c] of ["A", "B", "C", "D"].entries()) {
+      await sql`insert into event_pricing (event_id, price_category, label, price_paise, fee_paise)
+                values (${id}, ${c}, ${labels[i]}, ${Math.round(d.prices[i] * 100)}, ${fees[i] * 100})`;
+    }
+    await sql`select open_event_inventory(${id}::uuid)`;
+    await sql`insert into audit_log (actor_id, action, entity, entity_id) values (${user.id}, 'create', 'event', ${id})`;
+  } catch (err) {
+    console.error(err);
+    return { error: `Could not create the event (${dbErrorCode(err) ?? "database error"}).` };
+  }
+  revalidatePath("/organizer");
+  redirect(`/organizer?created=${id}`);
+}
+
+export async function setEventStatus(eventId: string, status: "on_sale" | "draft" | "cancelled"): Promise<void> {
+  const user = await staff("organizer", "admin");
+  const orgs = (await organizersFor(user)).map((o) => o.id);
+  await sql`update events set status = ${status}, updated_at = now() where id = ${eventId} and organizer_id = any(${orgs}::uuid[])`;
+  await sql`insert into audit_log (actor_id, action, entity, entity_id, detail) values (${user.id}, 'status', 'event', ${eventId}, ${JSON.stringify({ status })})`;
+  revalidatePath("/organizer");
+}
+
+export type CheckInResult = { result: string; title?: string; seat?: string; at?: string } | { error: string };
+
+export async function checkInTicket(code: string): Promise<CheckInResult> {
+  let user: User;
+  try {
+    user = await staff("organizer", "admin");
+  } catch {
+    return { error: "Only organizers can check tickets in." };
+  }
+  const clean = code.trim().toLowerCase();
+  if (!/^[0-9a-f]{32}$/.test(clean)) return { result: "not_found" };
+  // Organizers may only scan tickets for their own events.
+  const orgs = (await organizersFor(user)).map((o) => o.id);
+  const owns = await sql`select 1 from tickets t join events e on e.id = t.event_id where t.code = ${clean} and e.organizer_id = any(${orgs}::uuid[])`;
+  if (!owns.length) return { result: "not_found" };
+  const r = (await sql`select * from check_in(${user.id}::uuid, ${clean})`)[0];
+  return { result: r.result, title: r.event_title ?? undefined, seat: r.seat_code ?? undefined, at: r.checked_in_at ? new Date(r.checked_in_at).toISOString() : undefined };
+}
+
+export async function setRole(userId: string, role: "customer" | "organizer" | "admin", organizerId: string | null): Promise<{ error?: string }> {
+  let admin: User;
+  try {
+    admin = await staff("admin");
+  } catch {
+    return { error: "Admins only." };
+  }
+  if (userId === admin.id && role !== "admin") return { error: "You can't remove your own admin role." };
+  await sql`update profiles set role = ${role}, updated_at = now() where user_id = ${userId}`;
+  if (role === "organizer" && organizerId) {
+    await sql`insert into organizer_members (organizer_id, user_id) values (${organizerId}, ${userId}) on conflict do nothing`;
+  }
+  await sql`insert into audit_log (actor_id, action, entity, entity_id, detail) values (${admin.id}, 'set_role', 'profile', ${userId}, ${JSON.stringify({ role, organizerId })})`;
+  revalidatePath("/admin");
+  return {};
+}
+
+export async function adminCancel(ref: string): Promise<{ error?: string }> {
+  let admin: User;
+  try {
+    admin = await staff("admin");
+  } catch {
+    return { error: "Admins only." };
+  }
+  try {
+    await sql`select cancel_booking(${admin.id}::uuid, ${ref}, true)`;
+  } catch (err) {
+    return { error: dbErrorCode(err) ?? "Could not cancel." };
+  }
+  revalidatePath("/admin");
+  return {};
+}
