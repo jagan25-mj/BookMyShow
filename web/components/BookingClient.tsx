@@ -23,6 +23,7 @@ interface Props {
   initial: SeatState;
   onSale: boolean;
   isMovie: boolean;
+  venueName: string;
 }
 
 const POLL_MS = 4000;
@@ -102,6 +103,7 @@ export function BookingClient(props: Props) {
           status: live.current.status,
           selected: live.current.selected,
           maxSelect,
+          venueName: props.venueName,
           onSeatClick: (i) => onSeatClick(i),
         });
         if (disposed) return v.destroy();
@@ -238,14 +240,6 @@ export function BookingClient(props: Props) {
             </div>
           </div>
         )}
-        <ul className="pointer-events-none absolute right-3 top-3 hidden max-w-[60%] flex-wrap justify-end gap-x-3 gap-y-1 rounded-xl bg-black/55 px-3 py-2 text-[11px] text-white sm:flex" aria-label="Seat colours">
-          {SWATCHES.map(([c, l]) => (
-            <li key={l} className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm" style={{ background: c }} />
-              {l}
-            </li>
-          ))}
-        </ul>
       </div>
 
       <aside className="flex flex-col gap-4" aria-label="Your booking">
@@ -262,6 +256,14 @@ export function BookingClient(props: Props) {
               </li>
             ))}
           </ul>
+          <ul className="mt-4 flex flex-wrap gap-x-3 gap-y-1 border-t border-line pt-3 text-xs text-muted" aria-label="Seat colours">
+            {SWATCHES.map(([c, l]) => (
+              <li key={l} className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm" style={{ background: c }} />
+                {l}
+              </li>
+            ))}
+          </ul>
         </div>
 
         <div className="rounded-2xl border border-line bg-card p-5" data-testid="selection">
@@ -271,7 +273,7 @@ export function BookingClient(props: Props) {
           </div>
           {!seats.length ? (
             <p className="mt-2 text-sm text-muted">
-              Click a block of the {props.isMovie ? "hall" : "venue"} to zoom in, then click seats to pick them. Use “View” to see from a seat.
+              Click a block of the {props.isMovie ? "hall" : "venue"} to zoom in, then click a seat to sit in it and see its view. Use “Select this seat” on its card, or switch the map to “Quick select” to pick several at once.
             </p>
           ) : (
             <ul className="mt-3 divide-y divide-line text-sm">

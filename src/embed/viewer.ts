@@ -6,11 +6,17 @@
 import './embed.css';
 import * as THREE from 'three';
 import { CameraController } from '../camera/cameraController';
-import { findFacilities, nearbyFacilities } from '../data/facilities';
+import { describeFacilities, findFacilities, nearbyFacilities } from '../data/facilities';
 import { stadiumFromJson, type SeatRef, type Stadium } from '../data/loadData';
 import { wordsFor } from '../data/sport';
 import { Tickets } from '../data/tickets';
 import type { CategoryId, PriceCategory, TicketData } from '../data/types';
+import { describeView, viewNotes } from '../data/viewNotes';
+import { findVipBoxes, vipPerks, VipBoxes } from '../data/vipBoxes';
+import { attachKeyboard } from '../interaction/keyboard';
+import { buildVipBoxes } from '../scene/vipBoxes';
+import { mountHudControls } from '../ui/hud';
+import { mountIntro } from '../ui/intro';
 import { Picker } from '../interaction/picking';
 import { PointerInput } from '../interaction/pointer';
 import { buildAisles, findAisles } from '../scene/aisles';
@@ -31,7 +37,7 @@ import { buildShell, buildSteps } from '../scene/stands';
 import { buildSurroundings } from '../scene/surroundings';
 import { createActions } from '../state/actions';
 import { createStore, initialState, type AppState } from '../state/store';
-import { seatNumbers, useSportLabels } from '../ui/labels';
+import { escapeHtml, sectionArea, seatNumbers, useSportLabels } from '../ui/labels';
 import { mountOverlay } from '../ui/overlay';
 import { Tooltip } from '../ui/tooltip';
 
@@ -69,6 +75,14 @@ export interface ViewerOptions {
   /** Seats the user has picked or holds, by seat index. */
   selected?: number[];
   maxSelect: number;
+  /** Venue name for the opening fly-in over the ground. Omit to open straight on the overview. */
+  venueName?: string;
+  /**
+   * What a click on a seat does at first: 'view' flies into the seat and shows its card, as in the
+   * stand-alone seat viewer (default); 'select' adds it to the selection straight away. The user
+   * can switch between them in the viewer.
+   */
+  clickMode?: 'view' | 'select';
   /** A free seat was clicked: the host decides whether to add or remove it. */
   onSeatClick(index: number): void;
 }
@@ -151,6 +165,11 @@ export async function createStadiumViewer(host: HTMLElement, opts: ViewerOptions
       }),
     ),
   });
+  // Glazed hospitality boxes over the main stand (not in a cinema). Their seats are still sold one
+  // by one here; the box is the look and the perks. Worked out on a throwaway copy of the tickets.
+  const boxes =
+    stadium.data.sport === 'cinema' ? new VipBoxes([]) : new VipBoxes(findVipBoxes(stadium, new Tickets(ticketData(() => false), stadium)));
+
   // Seats the user can't click: anything not free, unless it is in their own selection.
   const tickets = new Tickets(ticketData(() => false), stadium);
   const syncTaken = (sections?: Iterable<number>) => {
@@ -190,10 +209,12 @@ export async function createStadiumViewer(host: HTMLElement, opts: ViewerOptions
   const openings = data.shell ? buildOpenings(data.shell) : null;
   const surroundings = data.shell ? buildSurroundings(data.shell) : null;
   for (const o of [aisles, handrails, shell, details, openings, roof?.group, surroundings]) if (o) ctx.scene.add(o);
+  const vipGroup = boxes.boxes.length ? buildVipBoxes(stadium, boxes.boxes) : null;
+  if (vipGroup) ctx.scene.add(vipGroup);
   const facilityList = findFacilities(data);
   const facilities = new FacilityLayer(facilityList);
   ctx.scene.add(facilities.group);
-  const built: Array<THREE.Object3D | null | undefined> = [steps, aisles, handrails, shell, details, openings, roof?.group, pitch.getObjectByName('venue-structures')];
+  const built: Array<THREE.Object3D | null | undefined> = [steps, aisles, handrails, shell, details, openings, roof?.group, vipGroup, pitch.getObjectByName('venue-structures')];
   const inner = buildClearance(built.filter((o): o is THREE.Object3D => !!o));
   const outer = surroundings ? buildClearance([surroundings], { cell: 2 }) : null;
   const clearance = outer ? (x: number, z: number) => Math.max(inner(x, z), outer(x, z)) : inner;
@@ -202,7 +223,11 @@ export async function createStadiumViewer(host: HTMLElement, opts: ViewerOptions
       .map((name) => ctx.scene.getObjectByName(name))
       .filter((o): o is THREE.Mesh => o instanceof THREE.Mesh)
       .map((o) => o.material as THREE.MeshStandardMaterial);
-  lighting.attach(roof?.fixtures ?? null, [], materialsOf(['roof-slab', 'facade', 'facade-cladding', 'apron', 'surroundings']), materialsOf(['facade-glass']));
+  const boards: THREE.MeshStandardMaterial[] = [];
+  pitch.getObjectByName('ad-boards')?.traverse((o) => {
+    if (o instanceof THREE.Mesh) boards.push(o.material as THREE.MeshStandardMaterial);
+  });
+  lighting.attach(roof?.fixtures ?? null, boards, materialsOf(['roof-slab', 'facade', 'facade-cladding', 'apron', 'surroundings']), materialsOf(['facade-glass']));
 
   const seats = new SeatLayer(stadium);
   // People in the seats already booked when the page opened, so a seat view looks like a real crowd.
@@ -238,7 +263,12 @@ export async function createStadiumViewer(host: HTMLElement, opts: ViewerOptions
         out.copy(opts.sectionCategory[ref.section] === vipCat ? COLORS.vip : COLORS.available);
     }
   });
-  pointer.onSeatClick = (ref) => opts.onSeatClick(indexOf(ref));
+  let clickMode = opts.clickMode ?? 'view';
+  const setClickMode = (mode: 'view' | 'select') => {
+    clickMode = mode;
+    pointer.onSeatClick = mode === 'select' ? (ref) => opts.onSeatClick(indexOf(ref)) : null;
+  };
+  setClickMode(clickMode);
   pointer.seatStatus = (ref) => {
     const i = indexOf(ref);
     if (selected.has(i)) return { text: '● Selected', free: true, hint: 'Click to remove it from your selection' };
@@ -246,7 +276,14 @@ export async function createStadiumViewer(host: HTMLElement, opts: ViewerOptions
     if (code === SEAT.held) return { text: '● Held by someone else', free: false, hint: 'Being booked right now, may come free again' };
     if (code === SEAT.booked) return { text: '✕ Booked', free: false, hint: 'Already sold' };
     if (code === SEAT.blocked) return { text: '✕ Not on sale', free: false, hint: 'Not available for this show' };
-    return { text: '✓ Available', free: true, hint: selected.size >= opts.maxSelect ? `You can pick up to ${opts.maxSelect} seats` : 'Click to select' };
+    return { text: '✓ Available', free: true, hint:
+        clickMode === 'view'
+          ? store.get().mode === 'seat'
+            ? 'Click to move to this seat'
+            : 'Click to see the view from this seat'
+          : selected.size >= opts.maxSelect
+            ? `You can pick up to ${opts.maxSelect} seats`
+            : 'Click to select' };
   };
 
   store.subscribe((s, p) => {
@@ -270,13 +307,115 @@ export async function createStadiumViewer(host: HTMLElement, opts: ViewerOptions
   camera.setAim(store.get().aim);
   camera.onFovWheel = (fov) => actions.setFov(fov);
   store.subscribe((s, p) => {
+    if (s.timeOfDay !== p.timeOfDay) lighting.setTime(s.timeOfDay);
+    if (s.quality !== p.quality) applyQuality(s.quality, resolution, lighting, crowd, seats);
+    if (s.showFacilities !== p.showFacilities) facilities.setShown(s.showFacilities);
     if (s.fov !== p.fov) camera.setSeatFov(s.fov);
     if (s.aim !== p.aim) camera.setAim(s.aim);
   });
   mountOverlay(overlay, stadium, store, actions, {
     orbit: 'Click a block to zoom in',
-    section: 'Click seats to select them · use “View” in your selection to sit there',
+    section: 'Click a seat to see the view from it',
   });
+  const hint = overlay.querySelector<HTMLElement>('#hint');
+  const sectionHint = () =>
+    clickMode === 'view' ? 'Click a seat to see the view from it' : 'Click seats to add them to your selection';
+
+  // Top-right controls: what a seat click does, time of day, quality, facilities.
+  const hud = document.createElement('div');
+  hud.className = 'gs-hud';
+  hud.innerHTML = `
+    <div class="seg" role="radiogroup" aria-label="What a seat click does">
+      <span class="seg-label" aria-hidden="true">Click</span>
+      <label><input type="radio" name="gs-click" value="view" /><span>View seat</span></label>
+      <label><input type="radio" name="gs-click" value="select" /><span>Quick select</span></label>
+    </div>`;
+  const clickSeg = hud.querySelector<HTMLElement>('.seg')!;
+  const syncClickSeg = () => clickSeg.querySelectorAll<HTMLInputElement>('input').forEach((i) => (i.checked = i.value === clickMode));
+  clickSeg.addEventListener('change', (e) => {
+    setClickMode((e.target as HTMLInputElement).value as 'view' | 'select');
+    if (store.get().mode === 'section' && hint) hint.textContent = sectionHint();
+  });
+  syncClickSeg();
+  mountHudControls(hud, store);
+  overlay.append(hud);
+  store.subscribe((s, p) => {
+    if (s.mode !== p.mode && s.mode === 'section' && hint) hint.textContent = sectionHint();
+  });
+
+  // The seat card: everything about the seat you are sitting in, and a button to take it.
+  const card = document.createElement('section');
+  card.className = 'gs-seatcard';
+  card.setAttribute('aria-live', 'polite');
+  card.setAttribute('aria-label', 'This seat');
+  card.hidden = true;
+  overlay.append(card);
+  const priceOf = new Map(opts.categories.map((c) => [c.id, c]));
+  const money = (n: number) =>
+    new Intl.NumberFormat('en-IN', { style: 'currency', currency: opts.currency ?? 'INR', maximumFractionDigits: 0 }).format(n);
+  const words = wordsFor(data);
+  const row = (label: string, text: string, cls = '') => `<div class="gs-row"><dt>${label}</dt><dd class="${cls}">${escapeHtml(text)}</dd></div>`;
+  const renderCard = () => {
+    const s = store.get();
+    const ref = s.mode === 'seat' ? s.selectedSeat : null;
+    card.hidden = !ref;
+    host.classList.toggle('gs-in-seat', !!ref);
+    if (!ref) return;
+    const i = indexOf(ref);
+    const n = seatNumbers(stadium, ref);
+    const sec = stadium.sections[ref.section];
+    const cat = priceOf.get(opts.sectionCategory[ref.section]);
+    const box = boxes.boxOf(ref);
+    const mine = selected.has(i);
+    const code = status[i];
+    const free = code === SEAT.available;
+    const statusText = mine ? '● In your selection' : code === SEAT.held ? '● Held by someone else' : code === SEAT.booked ? '✕ Booked' : code === SEAT.blocked ? '✕ Not on sale' : '✓ Available';
+    const button = mine
+      ? '<button type="button" class="btn" data-act="toggle">Remove from selection</button>'
+      : !free
+        ? '<button type="button" class="btn" disabled>Not available</button>'
+        : selected.size >= opts.maxSelect
+          ? `<button type="button" class="btn" disabled>Up to ${opts.maxSelect} seats per booking</button>`
+          : `<button type="button" class="btn btn-primary" data-act="toggle">Select this seat${cat ? ` · ${money(cat.price)}` : ''}</button>`;
+    card.innerHTML = `
+      <header>
+        <p class="gs-kicker">${box ? `<span class="gs-vip">★ VIP ${escapeHtml(box.name)}</span>` : escapeHtml(sectionArea(stadium, sec))}</p>
+        <h3>Section ${escapeHtml(n.section)} · Row ${escapeHtml(n.row)} · Seat ${n.seat}</h3>
+      </header>
+      <dl>
+        ${cat ? row('Ticket', `${cat.label} · ${money(cat.price)}`) : ''}
+        ${row('Status', statusText, mine || free ? 'status-free' : 'status-sold')}
+        ${describeView(viewNotes(stadium, ref), words).map(([l, t]) => row(l, t)).join('')}
+        ${describeFacilities(facilityList, stadium.eye(ref)).map(([l, t]) => row(l, t)).join('')}
+      </dl>
+      ${box ? `<ul class="gs-perks">${vipPerks(data).map((p) => `<li>${escapeHtml(p)}</li>`).join('')}</ul>` : ''}
+      <div class="gs-card-actions">${button}</div>
+      <p class="muted gs-keys">Arrow keys: next seat · W A S D: look around · Esc: overview</p>`;
+  };
+  card.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-act="toggle"]');
+    const ref = store.get().selectedSeat;
+    if (btn && ref) opts.onSeatClick(indexOf(ref));
+  });
+  store.subscribe((s, p) => {
+    if (s.mode !== p.mode || s.selectedSeat !== p.selectedSeat) renderCard();
+  });
+  const detachKeys = attachKeyboard(store, actions);
+
+  // Fly in over the ground on the first visit, as the stand-alone viewer does.
+  const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches || navigator.webdriver;
+  if (opts.venueName && !quiet) {
+    camera.playIntro();
+    // Signs over the whole ground would bury the title; they come back as the flight lands.
+    facilities.setShown(false);
+    const title = mountIntro(overlay, opts.venueName, () => camera.skipIntro());
+    const watch = () => {
+      if (camera.introPlaying) return void requestAnimationFrame(watch);
+      title.hide();
+      facilities.setShown(store.get().showFacilities);
+    };
+    requestAnimationFrame(watch);
+  }
 
   let last = performance.now();
   ctx.renderer.setAnimationLoop((now) => {
@@ -310,6 +449,7 @@ export async function createStadiumViewer(host: HTMLElement, opts: ViewerOptions
     if (!sections.size) return;
     syncTaken(sections);
     seats.paint(store.get(), sections);
+    renderCard();
   };
 
   return {
@@ -339,11 +479,12 @@ export async function createStadiumViewer(host: HTMLElement, opts: ViewerOptions
       return { index, sectionIndex: ref.section, code: stadium.id(ref), ...n };
     },
     destroy() {
+      detachKeys();
       ctx.renderer.setAnimationLoop(null);
       ctx.renderer.dispose();
       ctx.renderer.forceContextLoss();
       host.innerHTML = '';
-      host.classList.remove('gs-viewer');
+      host.classList.remove('gs-viewer', 'gs-in-seat');
     },
   };
 }

@@ -31,6 +31,8 @@ export interface ViewerModule {
       status: Uint8Array;
       selected?: number[];
       maxSelect: number;
+      venueName?: string;
+      clickMode?: "view" | "select";
       onSeatClick(index: number): void;
     },
   ): Promise<StadiumViewer>;
