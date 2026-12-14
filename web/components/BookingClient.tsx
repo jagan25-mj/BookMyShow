@@ -146,18 +146,18 @@ export function BookingClient(props: Props) {
   useEffect(() => viewer.current?.setStatus(status), [status, ready]);
   useEffect(() => viewer.current?.setSelected(selected), [selected, ready]);
 
-  // Live seat statuses from the server.
+  // Live seat statuses from the server. The answer is the same for everyone, so this page's
+  // own held seats show up as "held" and are taken back out here.
   const refresh = useCallback(async () => {
     const res = await fetch(`/api/events/${eventId}/seats`, { cache: "no-store" });
     if (!res.ok) return;
-    const next = (await res.json()) as SeatState;
-    setState(next);
-    // Keep the same object while the hold is unchanged, so effects keyed on it don't re-run.
-    setHold((h) => (h && !next.mine ? null : h && next.mine && h.holdId === next.mine.holdId ? h : next.mine ?? h));
+    const pub = (await res.json()) as Omit<SeatState, "mine">;
+    const own = new Set(live.current.hold?.seats ?? []);
+    setState({ held: pub.held.filter((i) => !own.has(i)), booked: pub.booked, blocked: pub.blocked, mine: live.current.hold ?? null });
     // Seats someone else took while they were only selected here drop out of the selection.
-    const taken = new Set([...next.held, ...next.booked, ...next.blocked]);
+    if (live.current.hold) return;
+    const taken = new Set([...pub.held, ...pub.booked, ...pub.blocked]);
     setSelected((sel) => {
-      if (live.current.hold && next.mine) return next.mine.seats;
       const kept = sel.filter((i) => !taken.has(i));
       if (kept.length < sel.length) setNotice(`${sel.length - kept.length === 1 ? "A seat you picked was" : "Seats you picked were"} just taken by someone else.`);
       return kept;
