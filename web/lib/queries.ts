@@ -100,7 +100,26 @@ export interface EventCard {
 }
 
 /** Sports, concerts and other live events (not film shows). City null: every city. */
-export async function liveEvents(city: string | null, category?: string): Promise<EventCard[]> {
+export type When = "today" | "weekend" | "week" | "month";
+
+/** Start and end of a "when" filter, in India time. */
+function window(when?: When): [string | null, string | null] {
+  if (!when) return [null, null];
+  const ist = new Date(Date.now() + 5.5 * 3600_000);
+  const day = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) - 5.5 * 3600_000; // IST midnight, as UTC
+  const D = 86_400_000;
+  const iso = (t: number) => new Date(t).toISOString();
+  if (when === "today") return [iso(Date.now()), iso(day + D)];
+  if (when === "week") return [iso(Date.now()), iso(day + 7 * D)];
+  if (when === "month") return [iso(Date.now()), iso(day + 30 * D)];
+  const dow = ist.getUTCDay(); // 0 Sunday
+  const sat = dow === 0 ? day - D : day + ((6 - dow) % 7) * D;
+  return [iso(Math.max(Date.now(), sat)), iso(sat + 2 * D)];
+}
+
+export async function liveEvents(city: string | null, category?: string, opts: { when?: When; maxPrice?: number } = {}): Promise<EventCard[]> {
+  const [from, to] = window(opts.when);
+  const max = opts.maxPrice ?? null;
   return (await sql`
     select e.id, e.slug, e.title, e.tagline, e.category_slug, c.name as category, e.starts_at, v.name as venue_name,
            ci.name as city, e.hero_hue, e.is_featured, e.status,
@@ -113,6 +132,9 @@ export async function liveEvents(city: string | null, category?: string): Promis
      where e.movie_id is null and e.status in ('on_sale', 'sold_out') and e.starts_at > now()
        and (${city}::text is null or v.city_slug = ${city})
        and (${category ?? null}::text is null or e.category_slug = ${category ?? null})
+       and (${from}::timestamptz is null or e.starts_at >= ${from}::timestamptz)
+       and (${to}::timestamptz is null or e.starts_at < ${to}::timestamptz)
+       and (${max}::int is null or exists (select 1 from event_pricing p where p.event_id = e.id and p.price_paise <= ${max}::int))
      order by e.is_featured desc, e.starts_at`) as EventCard[];
 }
 
@@ -307,4 +329,34 @@ export async function sitemapEntries(): Promise<{ movies: { slug: string }[]; ev
          where movie_id is null and status in ('on_sale', 'sold_out') and starts_at > now()`,
   ]);
   return { movies: movies as { slug: string }[], events: events as { slug: string; starts_at: string }[] };
+}
+
+export interface SearchResults { movies: MovieCard[]; events: EventCard[]; venues: { slug: string; name: string; city: string; address: string | null }[] }
+
+/** Site search across films, live events and venues. Words are matched anywhere in the name. */
+export async function search(q: string): Promise<SearchResults> {
+  const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const [movies, events, venues] = await Promise.all([
+    sql`select m.id, m.slug, m.title, m.tagline, m.certificate, m.runtime_min, m.genres, m.languages, m.formats,
+               m.rating_x10, m.poster_hue, m.release_date::text, m.is_featured
+          from movies m
+         where (m.title ilike ${like} or array_to_string(m.genres, ' ') ilike ${like})
+           and exists (select 1 from events e where e.movie_id = m.id and e.status = 'on_sale' and e.starts_at > now())
+         order by m.is_featured desc, m.rating_x10 desc nulls last limit 12`,
+    sql`select e.id, e.slug, e.title, e.tagline, e.category_slug, c.name as category, e.starts_at, v.name as venue_name,
+               ci.name as city, e.hero_hue, e.is_featured, e.status,
+               (select min(price_paise) from event_pricing p where p.event_id = e.id)::int as min_price
+          from events e
+          join event_categories c on c.slug = e.category_slug
+          join stadiums s on s.id = e.stadium_id
+          join venues v on v.id = s.venue_id
+          join cities ci on ci.slug = v.city_slug
+         where e.movie_id is null and e.status in ('on_sale', 'sold_out') and e.starts_at > now()
+           and (e.title ilike ${like} or coalesce(e.tagline, '') ilike ${like} or c.name ilike ${like} or v.name ilike ${like} or ci.name ilike ${like})
+         order by e.starts_at limit 24`,
+    sql`select v.slug, v.name, ci.name as city, v.address from venues v join cities ci on ci.slug = v.city_slug
+         where v.name ilike ${like} or ci.name ilike ${like} or coalesce(v.address, '') ilike ${like}
+         order by v.name limit 12`,
+  ]);
+  return { movies: movies as MovieCard[], events: events as EventCard[], venues: venues as SearchResults["venues"] };
 }
