@@ -26,6 +26,11 @@ export default async function Bookings() {
   return (
     <div className="mx-auto max-w-3xl px-5 py-10">
       <h1 className="font-display text-4xl font-extrabold tracking-tight">My bookings</h1>
+      {!!upcoming.length && (
+        <p className="mt-3 text-sm text-muted">
+          Going without data? <Link href="/app" className="font-semibold text-brand">Get the app</Link>: it keeps these tickets on your phone so they open at the gate offline.
+        </p>
+      )}
       {!list.length && (
         <p className="mt-8 rounded-2xl border border-dashed border-line p-10 text-center text-muted">
           No bookings yet. <Link href="/movies" className="font-semibold text-brand">Find a film</Link> or <Link href="/events" className="font-semibold text-brand">a match</Link>.

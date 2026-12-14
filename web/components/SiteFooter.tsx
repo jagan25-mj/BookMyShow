@@ -21,6 +21,7 @@ export function SiteFooter() {
             <li><Link className="hover:text-white" href="/movies">Movies</Link></li>
             <li><Link className="hover:text-white" href="/events">Sports &amp; live</Link></li>
             <li><Link className="hover:text-white" href="/bookings">My bookings</Link></li>
+            <li><Link className="font-semibold text-flare hover:text-white" href="/app">Get the app</Link></li>
           </ul>
         </nav>
         <nav aria-label="Company">

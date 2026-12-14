@@ -24,6 +24,48 @@ jobs:
       - name: Committed data matches the default config
         run: git diff --exit-code public/data
 
+  # The booking site (web/): types, unit tests. Its build needs the database, so Render builds it.
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Unit tests
+        run: node --test tests/*.test.ts
+
+  # The Android and iOS app (mobile/): types, lint, unit tests, and both store bundles.
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests
+        run: npm test -- --ci
+      - name: Bundle for Android and iOS
+        run: npx expo export --platform android --platform ios --output-dir dist
+
   # Smoke test in WebKit, Safari's engine, on macOS: both venues load and draw, a seat view opens
   # from a shared link, and the lighting and quality switches work (desktop and iPhone sizes).
   webkit:
