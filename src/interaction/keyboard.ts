@@ -16,8 +16,8 @@ const LOOK_STEP = 8;
  * C: look at the centre spot / the nearest part of the pitch.
  * +/-: field of view.
  */
-export function attachKeyboard(store: AppStore, actions: Actions): void {
-  window.addEventListener('keydown', (e) => {
+export function attachKeyboard(store: AppStore, actions: Actions): () => void {
+  const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     const s = store.get();
 
@@ -50,5 +50,7 @@ export function attachKeyboard(store: AppStore, actions: Actions): void {
     else handled = false;
 
     if (handled) e.preventDefault();
-  });
+  };
+  window.addEventListener('keydown', onKey);
+  return () => window.removeEventListener('keydown', onKey);
 }
