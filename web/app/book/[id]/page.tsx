@@ -3,6 +3,7 @@ import { BookingClient } from "@/components/BookingClient";
 import { dateTimeLabel } from "@/lib/format";
 import { eventById, seatMap, seatState } from "@/lib/queries";
 import { requireUser } from "@/lib/session";
+import { paymentsEnabled } from "@/lib/site";
 
 export const metadata = { title: "Pick your seats" };
 
@@ -24,7 +25,7 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
             {event.venue_name}{isMovie ? `, ${event.stadium_name}` : ""} · {dateTimeLabel(event.starts_at)}
           </p>
         </div>
-        <p className="rounded-full bg-flare/20 px-3 py-1 text-xs font-semibold text-ink">Demo booking: no payment is taken</p>
+        {!paymentsEnabled() && <p className="rounded-full bg-flare/20 px-3 py-1 text-xs font-semibold text-ink">Preview: no payment is taken</p>}
       </div>
       <BookingClient
         eventId={event.id}

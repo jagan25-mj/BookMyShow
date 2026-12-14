@@ -1,17 +1,32 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Hero } from "@/components/Cards";
 import { dateTimeLabel, rupees } from "@/lib/format";
 import { eventBySlug } from "@/lib/queries";
+import { currentUser } from "@/lib/session";
 
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const e = await eventBySlug((await params).slug);
-  return { title: e?.title ?? "Event" };
+  if (!e || e.status === "draft") return { title: "Event", robots: { index: false } };
+  const description = `${e.tagline ? `${e.tagline}. ` : ""}${e.category} at ${e.venue_name}, ${e.city} on ${dateTimeLabel(e.starts_at)}. Tickets from ${rupees(e.min_price)}. See the view from your seat in 3D before you book.`;
+  return {
+    title: `${e.title} tickets`,
+    description,
+    alternates: { canonical: `/events/${e.slug}` },
+    openGraph: { type: "website", title: e.title, description, url: `/events/${e.slug}`, images: ["/opengraph-image"] },
+    twitter: { card: "summary_large_image", title: e.title, description, images: ["/opengraph-image"] },
+  };
 }
 
 export default async function EventPage({ params }: { params: Promise<{ slug: string }> }) {
   const e = await eventBySlug((await params).slug);
   if (!e || e.movie_id) notFound();
+  if (e.status === "draft") {
+    // Drafts are visible only to the people who can publish them.
+    const user = await currentUser();
+    if (!user || user.role === "customer") notFound();
+  }
   const free = e.prices.reduce((n, p) => n + p.free, 0);
   const past = new Date(e.starts_at) < new Date();
   return (

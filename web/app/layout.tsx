@@ -1,15 +1,24 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Inter } from "next/font/google";
+import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { SITE } from "@/lib/site";
 import "./globals.css";
 
 const bricolage = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-bricolage", display: "swap" });
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "Grandstand: movies, sports and live events", template: "%s · Grandstand" },
-  description: "Book movies, matches and concerts, and see the view from your seat in 3D before you buy.",
+  metadataBase: new URL(SITE.url),
+  title: { default: `${SITE.name}: movies, sports and live events`, template: `%s · ${SITE.name}` },
+  description: SITE.tagline,
+  applicationName: SITE.name,
+  openGraph: { type: "website", siteName: SITE.name, locale: "en_IN", title: `${SITE.name}: see your seat before you book it`, description: SITE.tagline, url: "/" },
+  twitter: { card: "summary_large_image", title: `${SITE.name}: see your seat before you book it`, description: SITE.tagline },
+  formatDetection: { telephone: false },
 };
+
+export const viewport: Viewport = { themeColor: "#0f1424", colorScheme: "light" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
@@ -17,14 +26,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body className="min-h-dvh">
         <SiteHeader />
         <main>{children}</main>
-        <footer className="mt-24 border-t border-line bg-ink text-white/70">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-10 text-sm">
-            <p>
-              <span className="font-display text-lg font-bold text-white">Grandstand</span> · see your seat before you book.
-            </p>
-            <p>A demo ticketing site. Every event, film and venue is fictional, and no payment is taken.</p>
-          </div>
-        </footer>
+        <SiteFooter />
       </body>
     </html>
   );

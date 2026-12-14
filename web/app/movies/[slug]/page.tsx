@@ -1,12 +1,21 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Hero, Poster } from "@/components/Cards";
 import { dayLabel, istDate, rupees, runtime, timeLabel } from "@/lib/format";
 import { currentCity, movie, showtimes } from "@/lib/queries";
 
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const m = await movie((await params).slug);
-  return { title: m?.title ?? "Movie" };
+  if (!m) return { title: "Movie" };
+  const description = (m.synopsis ?? `Book ${m.title} tickets and pick your seat in a 3D view of the hall.`).slice(0, 200);
+  return {
+    title: `${m.title} tickets and showtimes`,
+    description,
+    alternates: { canonical: `/movies/${m.slug}` },
+    openGraph: { type: "video.movie", title: m.title, description, url: `/movies/${m.slug}`, images: ["/opengraph-image"] },
+    twitter: { card: "summary_large_image", title: m.title, description, images: ["/opengraph-image"] },
+  };
 }
 
 export default async function MoviePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ date?: string }> }) {

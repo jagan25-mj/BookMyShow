@@ -20,8 +20,32 @@ function connectionString(): string {
   return v;
 }
 
-/** Postgres over HTTP. Every booking change is one call to a database function, so no transactions are held open here. */
-export const sql = neon(connectionString());
+const query = neon(connectionString());
+
+/** Failures where the request never reached the database, so sending it again cannot run it twice. */
+const CONNECT_ERRORS = new Set(["UND_ERR_CONNECT_TIMEOUT", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ETIMEDOUT", "ENETUNREACH"]);
+function neverSent(err: unknown): boolean {
+  for (let e: unknown = err, i = 0; e && i < 5; e = (e as { cause?: unknown }).cause, i++) {
+    const code = (e as { code?: unknown }).code;
+    if (typeof code === "string" && CONNECT_ERRORS.has(code)) return true;
+  }
+  return false;
+}
+
+/**
+ * Postgres over HTTP. Every booking change is one call to a database function, so no transactions are held open here.
+ * A query that could not connect (the database waking from sleep, a network blip) is tried twice more.
+ */
+export async function sql(strings: TemplateStringsArray, ...values: unknown[]): Promise<Record<string, any>[]> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await query(strings, ...values);
+    } catch (err) {
+      if (attempt >= 2 || !neverSent(err)) throw err;
+      await new Promise((r) => setTimeout(r, 300 * 2 ** attempt));
+    }
+  }
+}
 
 /** The error code a booking function raised (e.g. "SEAT_UNAVAILABLE"), if that is what failed. */
 export function dbErrorCode(err: unknown): string | null {
