@@ -65,3 +65,15 @@ node --env-file=.env.local --test tests/db.test.mjs   # booking rules against th
 Build command from the repository root:
 `npm ci && npm run build:embed && npm ci --prefix web && npm run build --prefix web`,
 then `npm start --prefix web`. Add the production address to Neon Auth's trusted domains.
+
+## Mobile app API
+
+The Android and iOS app (`../mobile`) uses the JSON API under `/api/mobile/*`, with the same
+accounts and booking rules as the site. Signing in through `/api/mobile/auth/sign-in` returns
+Neon Auth's signed session token, which the app keeps in the phone's keychain and sends as
+`Authorization: Bearer <token>`; the server checks it with Neon Auth (cached for a minute), so
+signing out or an expired session stops it everywhere. Booking steps share `lib/booking-core.ts`
+with the site's server actions.
+
+Two bare pages serve the app's web views: `/m/seat-map/<event id>` (the 3D seat map, driven by
+the app over `postMessage`) and `/m/pay` (Razorpay Checkout for an order the API created).
