@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { dbErrorCode, sql } from "@/lib/db";
 import { organizersFor } from "@/lib/organizers";
+import { hit } from "@/lib/rate-limit";
 import { currentUser, type User } from "@/lib/session";
 
 async function staff(...roles: User["role"][]): Promise<User> {
@@ -106,10 +107,21 @@ export async function createEvent(_prev: FormState, form: FormData): Promise<For
   redirect(`/organizer?created=${id}`);
 }
 
+// Server actions can be called with any arguments, not only the ones the page passes: check them.
+const statusInput = z.object({ eventId: z.string().uuid(), status: z.enum(["on_sale", "draft", "cancelled"]) });
+const roleInput = z.object({
+  userId: z.string().uuid(),
+  role: z.enum(["customer", "organizer", "admin"]),
+  organizerId: z.string().uuid().nullable(),
+});
+
 export async function setEventStatus(eventId: string, status: "on_sale" | "draft" | "cancelled"): Promise<void> {
   const user = await staff("organizer", "admin");
+  const input = statusInput.safeParse({ eventId, status });
+  if (!input.success) throw new Error("BAD_INPUT");
   const orgs = (await organizersFor(user)).map((o) => o.id);
-  await sql`update events set status = ${status}, updated_at = now() where id = ${eventId} and organizer_id = any(${orgs}::uuid[])`;
+  const changed = await sql`update events set status = ${status}, updated_at = now() where id = ${eventId} and organizer_id = any(${orgs}::uuid[]) returning id`;
+  if (!changed.length) return;
   await sql`insert into audit_log (actor_id, action, entity, entity_id, detail) values (${user.id}, 'status', 'event', ${eventId}, ${JSON.stringify({ status })})`;
   revalidatePath("/organizer");
 }
@@ -123,6 +135,9 @@ export async function checkInTicket(code: string): Promise<CheckInResult> {
   } catch {
     return { error: "Only organizers can check tickets in." };
   }
+  if (typeof code !== "string") return { result: "not_found" };
+  // Scanning is quick by hand; guessing codes is not.
+  if (!hit(`checkin:${user.id}`, 120, 60_000)) return { error: "Too many scans in a minute. Wait a moment." };
   const clean = code.trim().toLowerCase();
   if (!/^[0-9a-f]{32}$/.test(clean)) return { result: "not_found" };
   // Organizers may only scan tickets for their own events.
@@ -140,6 +155,7 @@ export async function setRole(userId: string, role: "customer" | "organizer" | "
   } catch {
     return { error: "Admins only." };
   }
+  if (!roleInput.safeParse({ userId, role, organizerId }).success) return { error: "Invalid input." };
   if (userId === admin.id && role !== "admin") return { error: "You can't remove your own admin role." };
   await sql`update profiles set role = ${role}, updated_at = now() where user_id = ${userId}`;
   if (role === "organizer" && organizerId) {
@@ -157,6 +173,7 @@ export async function adminCancel(ref: string): Promise<{ error?: string }> {
   } catch {
     return { error: "Admins only." };
   }
+  if (typeof ref !== "string" || !/^GS-[A-Z0-9]{8}$/.test(ref)) return { error: "BOOKING_NOT_FOUND" };
   try {
     await sql`select cancel_booking(${admin.id}::uuid, ${ref}, true)`;
   } catch (err) {

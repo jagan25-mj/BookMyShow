@@ -1,12 +1,12 @@
 import { redirect } from "next/navigation";
 import { AuthForm } from "@/components/AuthForm";
+import { safeNext } from "@/lib/safe-next";
 import { currentUser } from "@/lib/session";
 
 export const metadata = { title: "Sign in" };
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
-  const raw = (await searchParams).next ?? "/";
-  const next = raw.startsWith("/") && !raw.startsWith("//") ? raw : "/";
+export default async function Page({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
+  const next = safeNext((await searchParams).next);
   if (await currentUser()) redirect(next);
   return (
     <div className="mx-auto max-w-md px-5 py-14">
