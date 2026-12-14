@@ -6,6 +6,9 @@ import { z } from "zod";
 import { dbErrorCode, sql } from "@/lib/db";
 import { hit } from "@/lib/rate-limit";
 import { currentUser } from "@/lib/session";
+import { refundCancelledBooking, settlePayment } from "@/lib/checkout";
+import { checkoutSignature, createOrder, isOrderId, isPaymentId, isTestMode, razorpayKeyId, sameSignature } from "@/lib/payments";
+import { SITE, paymentsEnabled } from "@/lib/site";
 
 const MESSAGES: Record<string, string> = {
   AUTH_REQUIRED: "Please sign in to book.",
@@ -18,6 +21,10 @@ const MESSAGES: Record<string, string> = {
   SEAT_CONFLICT: "Your seats changed while you were booking. Please pick them again.",
   BOOKING_NOT_FOUND: "Booking not found.",
   TOO_LATE_TO_CANCEL: "Bookings can be cancelled up to 24 hours before the start.",
+  PAYMENT_REQUIRED: "Please pay to confirm these seats.",
+  PAYMENT_FAILED: "The payment didn't go through. You haven't been charged; try again.",
+  PAYMENT_NOT_CAPTURED: "Your bank hasn't confirmed the payment yet. If money left your account, it will be booked or refunded automatically.",
+  PAYMENT_REFUNDED: "The seats could not be booked, so your payment has been refunded. It reaches your account in 5 to 7 working days.",
 };
 const friendly = (err: unknown) => {
   const code = dbErrorCode(err);
@@ -77,13 +84,17 @@ export async function quoteHold(holdId: string, promo: string | null): Promise<Q
 }
 
 /**
- * Turns the hold into a booking. No payment is taken yet: the booking is recorded as
- * "payment not required". This is where an online payment step will go.
+ * Turns the hold into a booking without a payment. Allowed only while online payment is
+ * switched off, or when an offer brings the total below the ₹1 a payment needs.
  */
 export async function confirmBooking(holdId: string, promo: string | null): Promise<{ error: string } | never> {
   const user = await currentUser();
   if (!user) return { error: MESSAGES.AUTH_REQUIRED };
   if (!uuid.safeParse(holdId).success) return { error: MESSAGES.HOLD_NOT_FOUND };
+  if (paymentsEnabled()) {
+    const q = await quoteHold(holdId, promo);
+    if (!q || q.total >= 100) return { error: MESSAGES.PAYMENT_REQUIRED };
+  }
   let ref: string;
   try {
     const rows = await sql`select confirm_booking(${user.id}::uuid, ${holdId}::uuid, ${cleanPromo(promo)}) as ref`;
@@ -104,6 +115,69 @@ export async function cancelBooking(ref: string): Promise<{ error?: string; ok?:
   } catch (err) {
     return { error: friendly(err).error };
   }
+  await refundCancelledBooking(ref, false);
   revalidatePath(`/bookings/${ref}`);
   return { ok: true };
+}
+
+export type PaymentStart =
+  | { ok: true; keyId: string; orderId: string; amount: number; expiresAt: string; name: string; description: string; prefill: { name: string; email: string }; testMode: boolean }
+  | { ok: false; error: string };
+
+/** Opens a Razorpay order for the hold's price, as the database computes it. */
+export async function startPayment(holdId: string, promo: string | null): Promise<PaymentStart> {
+  const user = await currentUser();
+  if (!user) return { ok: false, error: MESSAGES.AUTH_REQUIRED };
+  if (!paymentsEnabled()) return { ok: false, error: "Online payment is not switched on." };
+  if (!uuid.safeParse(holdId).success) return { ok: false, error: MESSAGES.HOLD_NOT_FOUND };
+  if (!hit(`pay:${user.id}`, 10, 10 * 60_000)) return { ok: false, error: MESSAGES.RATE_LIMITED };
+  const code = cleanPromo(promo);
+  let amount: number;
+  let title: string;
+  let expiresAt: string;
+  try {
+    const rows = await sql`
+      select s.amount_paise::int as amount, s.promo_ok, s.expires_at, e.title
+        from start_payment(${user.id}::uuid, ${holdId}::uuid, ${code}) s,
+             seat_reservations r join events e on e.id = r.event_id
+       where r.id = ${holdId}`;
+    amount = rows[0].amount;
+    title = rows[0].title;
+    expiresAt = new Date(rows[0].expires_at).toISOString();
+  } catch (err) {
+    return { ok: false, ...friendly(err) };
+  }
+  try {
+    const order = await createOrder(amount, `hold_${holdId}`, { hold_id: holdId, user_id: user.id });
+    await sql`insert into payments (provider, provider_order_id, amount_paise, status, hold_id, user_id, promo_code)
+              values ('razorpay', ${order.id}, ${amount}, 'created', ${holdId}, ${user.id}, ${code})`;
+    return {
+      ok: true, keyId: razorpayKeyId(), orderId: order.id, amount, expiresAt, name: SITE.name, description: title,
+      prefill: { name: user.name, email: user.email }, testMode: isTestMode(),
+    };
+  } catch (err) {
+    console.error("razorpay order failed", err);
+    return { ok: false, error: "Payment could not be started. Please try again in a minute." };
+  }
+}
+
+/** Called by Checkout's success handler. The signature proves Razorpay sent these ids. */
+export async function completePayment(orderId: string, paymentId: string, signature: string): Promise<{ error: string } | never> {
+  const user = await currentUser();
+  if (!user) return { error: MESSAGES.AUTH_REQUIRED };
+  if (!isOrderId(orderId) || !isPaymentId(paymentId) || !sameSignature(checkoutSignature(orderId, paymentId), signature)) {
+    return { error: MESSAGES.PAYMENT_FAILED };
+  }
+  const own = await sql`select 1 from payments where provider_order_id = ${orderId} and user_id = ${user.id}`;
+  if (!own.length) return { error: MESSAGES.PAYMENT_FAILED };
+  let result;
+  try {
+    result = await settlePayment(orderId, paymentId);
+  } catch (err) {
+    console.error("settle failed", err);
+    return { error: MESSAGES.PAYMENT_NOT_CAPTURED };
+  }
+  if (!result.ok) return { error: result.refunded ? MESSAGES.PAYMENT_REFUNDED : (MESSAGES[result.code] ?? MESSAGES.PAYMENT_NOT_CAPTURED) };
+  revalidatePath("/bookings");
+  redirect(`/bookings/${result.ref}?new=1`);
 }

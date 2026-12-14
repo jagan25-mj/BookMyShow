@@ -249,6 +249,7 @@ export interface BookingDetail extends BookingSummary {
   tax_paise: number;
   discount_paise: number;
   promo_code: string | null;
+  refund_paise: number;
   address: string | null;
   format: string | null;
   language: string | null;
@@ -260,7 +261,8 @@ export async function bookingByRef(ref: string, userId: string, asAdmin = false)
   const rows = await sql`
     select b.id, b.ref, b.status, b.payment, b.total_paise::int, b.seats_paise::int, b.fees_paise::int, b.tax_paise::int,
            b.discount_paise::int, b.promo_code, b.created_at, e.id as event_id, e.title, e.starts_at, e.format, e.language,
-           e.hero_hue, e.category_slug, v.name as venue_name, v.address, ci.name as city, 0 as seats
+           e.hero_hue, e.category_slug, v.name as venue_name, v.address, ci.name as city, 0 as seats,
+           (select coalesce(sum(r.amount_paise), 0) from payments pm join refunds r on r.payment_id = pm.id where pm.booking_id = b.id)::int as refund_paise
       from bookings b
       join events e on e.id = b.event_id
       join stadiums s on s.id = e.stadium_id

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { confirmBooking, holdSeats, quoteHold, releaseHold, type Quote } from "@/app/actions/booking";
+import { completePayment, confirmBooking, holdSeats, quoteHold, releaseHold, startPayment, type Quote } from "@/app/actions/booking";
 import { rupees } from "@/lib/format";
 import type { SeatState } from "@/lib/queries";
 import type { SeatInfo, StadiumViewer, ViewerModule } from "@/lib/viewer-types";
@@ -24,6 +24,27 @@ interface Props {
   onSale: boolean;
   isMovie: boolean;
   venueName: string;
+  /** Online payment is on: confirming opens Razorpay Checkout. */
+  payments: boolean;
+}
+
+interface RazorpayResponse { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }
+interface RazorpayInstance { open(): void; on(event: string, cb: (r: { error?: { description?: string } }) => void): void }
+declare global {
+  interface Window { Razorpay?: new (opts: Record<string, unknown>) => RazorpayInstance }
+}
+
+/** Loads Razorpay Checkout once, on first use. */
+function loadCheckout(): Promise<void> {
+  if (window.Razorpay) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://checkout.razorpay.com/v1/checkout.js";
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error("checkout"));
+    document.head.appendChild(s);
+  });
 }
 
 const POLL_MS = 4000;
@@ -209,8 +230,51 @@ export function BookingClient(props: Props) {
       setApplied(q?.promoOk ? code : null);
       setError(q && !q.promoOk && code ? "That code isn't valid for this booking." : null);
     });
-  const doConfirm = () =>
+  const [paying, setPaying] = useState(false);
+  const doPay = () =>
     start(async () => {
+      if (!hold) return;
+      setError(null);
+      const p = await startPayment(hold.holdId, applied);
+      if (!p.ok) {
+        setError(p.error);
+        await refresh();
+        return;
+      }
+      setHold({ ...hold, expiresAt: p.expiresAt });
+      try {
+        await loadCheckout();
+      } catch {
+        setError("The payment window could not load. Check your connection and try again.");
+        return;
+      }
+      setPaying(true);
+      const rzp = new window.Razorpay!({
+        key: p.keyId,
+        order_id: p.orderId,
+        amount: p.amount,
+        currency: "INR",
+        name: p.name,
+        description: p.description,
+        prefill: p.prefill,
+        theme: { color: "#5b3df5" },
+        modal: { ondismiss: () => setPaying(false), confirm_close: true },
+        handler: (r: RazorpayResponse) =>
+          start(async () => {
+            const res = await completePayment(r.razorpay_order_id, r.razorpay_payment_id, r.razorpay_signature);
+            setPaying(false);
+            if (res && "error" in res) {
+              setError(res.error);
+              await refresh();
+            }
+          }),
+      });
+      rzp.on("payment.failed", (r) => setError(r.error?.description ? `Payment failed: ${r.error.description}` : "The payment didn't go through."));
+      rzp.open();
+    });
+  const needsPayment = props.payments && (quote?.total ?? 0) >= 100;
+  const doConfirm = () =>
+    needsPayment ? doPay() : start(async () => {
       if (!hold) return;
       setError(null);
       const r = await confirmBooking(hold.holdId, applied);
@@ -325,11 +389,12 @@ export function BookingClient(props: Props) {
                   <div className="flex justify-between border-t border-line pt-2 text-base font-bold"><dt>Total</dt><dd>{rupees(quote.total)}</dd></div>
                 </dl>
               )}
-              <p className="text-xs text-muted">Online payment isn’t switched on yet: confirming books the seats without charging you.</p>
-              <button type="button" className="btn-primary w-full py-3" disabled={pending || !quote} onClick={doConfirm} data-testid="confirm-booking">
-                {pending ? "Booking…" : "Confirm booking"}
+              {!props.payments && <p className="text-xs text-muted">Online payment isn’t switched on yet: confirming books the seats without charging you.</p>}
+              <button type="button" className="btn-primary w-full py-3" disabled={pending || paying || !quote} onClick={doConfirm} data-testid="confirm-booking">
+                {paying ? "Waiting for payment…" : pending ? "Booking…" : needsPayment && quote ? `Pay ${rupees(quote.total)}` : "Confirm booking"}
               </button>
-              <button type="button" className="btn-ghost w-full" disabled={pending} onClick={doRelease}>Change seats</button>
+              {needsPayment && <p className="text-center text-xs text-muted">Secure payment by Razorpay: UPI, cards, netbanking and wallets.</p>}
+              <button type="button" className="btn-ghost w-full" disabled={pending || paying} onClick={doRelease}>Change seats</button>
             </div>
           )}
         </div>

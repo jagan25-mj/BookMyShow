@@ -38,6 +38,7 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
         onSale={event.status === "on_sale" && new Date(event.starts_at) > new Date()}
         isMovie={isMovie}
         venueName={isMovie ? `${event.venue_name} · ${event.stadium_name}` : event.venue_name}
+        payments={paymentsEnabled()}
       />
     </div>
   );
