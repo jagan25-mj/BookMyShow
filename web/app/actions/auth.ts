@@ -23,7 +23,7 @@ export async function signInAction(_prev: AuthState, form: FormData): Promise<Au
   if (!parsed.success) return { error: "Enter your email and password.", email };
   // Slow password guessing: per address, and per caller across addresses.
   const ip = await clientIp();
-  if (!hit(`signin:ip:${ip}`, 20, 15 * 60_000) || !hit(`signin:email:${parsed.data.email.toLowerCase()}`, 8, 15 * 60_000)) {
+  if (!(await hit(`signin:ip:${ip}`, 20, 15 * 60_000)) || !(await hit(`signin:email:${parsed.data.email.toLowerCase()}`, 8, 15 * 60_000))) {
     return { error: "Too many sign-in attempts. Wait 15 minutes and try again.", email };
   }
   const { error } = await auth.signIn.email(parsed.data);
@@ -38,7 +38,7 @@ export async function signUpAction(_prev: AuthState, form: FormData): Promise<Au
     .safeParse(raw);
   const keep = { email: String(raw.email ?? ""), name: String(raw.name ?? "") };
   if (!parsed.success) return { error: parsed.error.issues[0].message, ...keep };
-  if (!hit(`signup:ip:${await clientIp()}`, 5, 60 * 60_000)) return { error: "Too many new accounts from here. Try again later.", ...keep };
+  if (!(await hit(`signup:ip:${await clientIp()}`, 5, 60 * 60_000))) return { error: "Too many new accounts from here. Try again later.", ...keep };
   const { error } = await auth.signUp.email(parsed.data);
   if (error) return { error: message(error, "Could not create your account."), ...keep };
   redirect(safeNext(form.get("next")));

@@ -6,6 +6,7 @@ import { sendBookingConfirmation, sendCancellation } from "@/lib/email";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { dbErrorCode, sql } from "@/lib/db";
+import { forget } from "@/lib/memo";
 import { hit } from "@/lib/rate-limit";
 import { currentUser } from "@/lib/session";
 import { refundCancelledBooking, settlePayment } from "@/lib/checkout";
@@ -55,6 +56,7 @@ export async function holdSeats(eventId: string, seats: number[]): Promise<HoldR
   if (!parsed.success) return { ok: false, error: MESSAGES.BAD_SEAT_COUNT, code: "BAD_SEAT_COUNT" };
   try {
     const rows = await sql`select * from hold_seats(${user.id}::uuid, ${eventId}::uuid, ${seats}::int[])`;
+    forget(`seats:${eventId}`);
     return { ok: true, holdId: rows[0].hold_id, expiresAt: new Date(rows[0].expires_at).toISOString() };
   } catch (err) {
     return { ok: false, ...friendly(err) };
@@ -65,6 +67,7 @@ export async function releaseHold(holdId: string): Promise<void> {
   const user = await currentUser();
   if (!user || !uuid.safeParse(holdId).success) return;
   await sql`select release_hold(${user.id}::uuid, ${holdId}::uuid)`;
+  forget("seats:");
 }
 
 export type Quote = { seats: number; fees: number; tax: number; discount: number; total: number; promoOk: boolean };
@@ -75,7 +78,7 @@ export async function quoteHold(holdId: string, promo: string | null): Promise<Q
   if (!user || !uuid.safeParse(holdId).success) return null;
   const code = cleanPromo(promo);
   // Slow down guessing offer codes: a code that isn't well formed never reaches the database.
-  if (code && !hit(`promo:${user.id}`, 20, 10 * 60_000)) return null;
+  if (code && !(await hit(`promo:${user.id}`, 20, 10 * 60_000))) return null;
   const rows = await sql`
     select q.* from seat_reservations r, price_quote(r.event_id, r.seat_indexes, ${code}) q
      where r.id = ${holdId} and r.user_id = ${user.id}`;
@@ -104,6 +107,7 @@ export async function confirmBooking(holdId: string, promo: string | null): Prom
   } catch (err) {
     return { error: friendly(err).error };
   }
+  forget("seats:", "event:");
   after(() => sendBookingConfirmation(ref));
   revalidatePath("/bookings");
   redirect(`/bookings/${ref}?new=1`);
@@ -118,6 +122,7 @@ export async function cancelBooking(ref: string): Promise<{ error?: string; ok?:
   } catch (err) {
     return { error: friendly(err).error };
   }
+  forget("seats:", "event:");
   await refundCancelledBooking(ref, false);
   after(() => sendCancellation(ref));
   revalidatePath(`/bookings/${ref}`);
@@ -134,7 +139,7 @@ export async function startPayment(holdId: string, promo: string | null): Promis
   if (!user) return { ok: false, error: MESSAGES.AUTH_REQUIRED };
   if (!paymentsEnabled()) return { ok: false, error: "Online payment is not switched on." };
   if (!uuid.safeParse(holdId).success) return { ok: false, error: MESSAGES.HOLD_NOT_FOUND };
-  if (!hit(`pay:${user.id}`, 10, 10 * 60_000)) return { ok: false, error: MESSAGES.RATE_LIMITED };
+  if (!(await hit(`pay:${user.id}`, 10, 10 * 60_000))) return { ok: false, error: MESSAGES.RATE_LIMITED };
   const code = cleanPromo(promo);
   let amount: number;
   let title: string;
@@ -183,6 +188,7 @@ export async function completePayment(orderId: string, paymentId: string, signat
   }
   if (!result.ok) return { error: result.refunded ? MESSAGES.PAYMENT_REFUNDED : (MESSAGES[result.code] ?? MESSAGES.PAYMENT_NOT_CAPTURED) };
   const booked = result.ref;
+  forget("seats:", "event:");
   after(() => sendBookingConfirmation(booked));
   revalidatePath("/bookings");
   redirect(`/bookings/${booked}?new=1`);

@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { sql } from "@/lib/db";
+import { memo } from "@/lib/memo";
 
 export const DEFAULT_CITY = "bengaluru";
 
@@ -8,7 +9,7 @@ export interface City {
   name: string;
 }
 
-export async function cities(): Promise<City[]> {
+async function citiesDb(): Promise<City[]> {
   return (await sql`select slug, name from cities order by is_popular desc, name`) as City[];
 }
 
@@ -36,7 +37,7 @@ export interface MovieCard {
   shows?: number;
 }
 
-export async function moviesNowShowing(city: string, filters: { language?: string; genre?: string } = {}): Promise<MovieCard[]> {
+async function moviesNowShowingDb(city: string, filters: { language?: string; genre?: string } = {}): Promise<MovieCard[]> {
   return (await sql`
     select m.id, m.slug, m.title, m.tagline, m.certificate, m.runtime_min, m.genres, m.languages, m.formats,
            m.rating_x10, m.poster_hue, m.release_date::text, m.is_featured, count(e.id)::int as shows
@@ -51,7 +52,7 @@ export async function moviesNowShowing(city: string, filters: { language?: strin
      order by m.is_featured desc, m.rating_x10 desc nulls last`) as MovieCard[];
 }
 
-export async function movie(slug: string): Promise<(MovieCard & { synopsis: string | null }) | null> {
+async function movieDb(slug: string): Promise<(MovieCard & { synopsis: string | null }) | null> {
   const rows = await sql`select *, release_date::text from movies where slug = ${slug}`;
   return (rows[0] as MovieCard & { synopsis: string | null }) ?? null;
 }
@@ -70,7 +71,7 @@ export interface Showtime {
   min_price: number;
 }
 
-export async function showtimes(movieId: string, city: string): Promise<Showtime[]> {
+async function showtimesDb(movieId: string, city: string): Promise<Showtime[]> {
   return (await sql`
     select e.id, e.starts_at, e.format, e.language, v.name as venue_name, v.slug as venue_slug, v.address, s.name as screen,
            (select count(*) from event_seat_inventory i where i.event_id = e.id and i.status = 'available')::int as free,
@@ -117,7 +118,7 @@ function window(when?: When): [string | null, string | null] {
   return [iso(Math.max(Date.now(), sat)), iso(sat + 2 * D)];
 }
 
-export async function liveEvents(city: string | null, category?: string, opts: { when?: When; maxPrice?: number } = {}): Promise<EventCard[]> {
+async function liveEventsDb(city: string | null, category?: string, opts: { when?: When; maxPrice?: number } = {}): Promise<EventCard[]> {
   const [from, to] = window(opts.when);
   const max = opts.maxPrice ?? null;
   return (await sql`
@@ -189,11 +190,11 @@ async function detail(where: "id" | "slug", value: string): Promise<EventDetail 
   return e;
 }
 
-export const eventBySlug = (slug: string) => detail("slug", slug);
-export const eventById = (id: string) => (/^[0-9a-f-]{36}$/.test(id) ? detail("id", id) : Promise.resolve(null));
+export const eventBySlug = (slug: string) => memo(`event:slug:${slug}`, 10_000, () => detail("slug", slug));
+export const eventById = (id: string) => (/^[0-9a-f-]{36}$/.test(id) ? memo(`event:id:${id}`, 10_000, () => detail("id", id)) : Promise.resolve(null));
 
 /** What the 3D viewer needs: the seat map to load and each section's price category. */
-export async function seatMap(eventId: string) {
+async function seatMapDb(eventId: string) {
   const rows = await sql`
     select s.engine_venue, s.seat_count, array_agg(sec.price_category order by sec.section_index) as section_category
       from events e
@@ -334,7 +335,7 @@ export async function sitemapEntries(): Promise<{ movies: { slug: string }[]; ev
 export interface SearchResults { movies: MovieCard[]; events: EventCard[]; venues: { slug: string; name: string; city: string; address: string | null }[] }
 
 /** Site search across films, live events and venues. Words are matched anywhere in the name. */
-export async function search(q: string): Promise<SearchResults> {
+async function searchDb(q: string): Promise<SearchResults> {
   const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const [movies, events, venues] = await Promise.all([
     sql`select m.id, m.slug, m.title, m.tagline, m.certificate, m.runtime_min, m.genres, m.languages, m.formats,
@@ -360,3 +361,30 @@ export async function search(q: string): Promise<SearchResults> {
   ]);
   return { movies: movies as MovieCard[], events: events as EventCard[], venues: venues as SearchResults["venues"] };
 }
+
+// Cached public reads (see lib/memo.ts). Short TTLs: listings may lag a write by a few seconds.
+export const cities = () => memo("cities", 300_000, citiesDb);
+export const moviesNowShowing = (city: string, filters: { language?: string; genre?: string } = {}) =>
+  memo(`movies:${city}:${filters.language ?? ""}:${filters.genre ?? ""}`, 20_000, () => moviesNowShowingDb(city, filters));
+export const movie = (slug: string) => memo(`movie:${slug}`, 60_000, () => movieDb(slug));
+export const showtimes = (movieId: string, city: string) => memo(`showtimes:${movieId}:${city}`, 15_000, () => showtimesDb(movieId, city));
+export const liveEvents = (city: string | null, category?: string, opts: { when?: When; maxPrice?: number } = {}) =>
+  memo(`events:${city ?? "*"}:${category ?? ""}:${opts.when ?? ""}:${opts.maxPrice ?? ""}`, 20_000, () => liveEventsDb(city, category, opts));
+export const seatMap = (eventId: string) => memo(`seatmap:${eventId}`, 300_000, () => seatMapDb(eventId));
+export const search = (q: string) => memo(`search:${q.toLowerCase()}`, 30_000, () => searchDb(q));
+
+/**
+ * Every seat that isn't free, the same for everyone: what the 3D map polls. Read-only (holds
+ * past their time count as free; the next hold attempt tidies them up), and computed at most
+ * once a second and a half per event per server, however many people are watching.
+ */
+export const publicSeatState = (eventId: string): Promise<Omit<SeatState, "mine">> =>
+  memo(`seats:${eventId}`, 1_500, async () => {
+    const rows = (await sql`
+      select seat_index, status from event_seat_inventory
+       where event_id = ${eventId} and status <> 'available'
+         and (status <> 'held' or held_until > now())`) as Array<{ seat_index: number; status: string }>;
+    const out = { held: [] as number[], booked: [] as number[], blocked: [] as number[] };
+    for (const r of rows) (r.status === "held" ? out.held : r.status === "booked" ? out.booked : out.blocked).push(r.seat_index);
+    return out;
+  });

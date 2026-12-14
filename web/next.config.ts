@@ -40,7 +40,11 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // The 3D engine and venue models change only with a deploy: let browsers and CDNs keep them.
+      { source: "/engine/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800" }] },
+    ];
   },
   // Pages read the signed-in user and live seat data on every request, so they render per request.
   turbopack: {

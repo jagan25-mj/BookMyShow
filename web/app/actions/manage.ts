@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { dbErrorCode, sql } from "@/lib/db";
 import { organizersFor } from "@/lib/organizers";
+import { forget } from "@/lib/memo";
 import { hit } from "@/lib/rate-limit";
 import { currentUser, type User } from "@/lib/session";
 
@@ -106,6 +107,7 @@ export async function createEvent(_prev: FormState, form: FormData): Promise<For
     console.error(err);
     return { error: `Could not create the event (${dbErrorCode(err) ?? "database error"}).` };
   }
+  forget("events:", "event:", "movies:", "showtimes:", "search:");
   revalidatePath("/organizer");
   redirect(`/organizer?created=${id}`);
 }
@@ -146,6 +148,7 @@ export async function setEventStatus(eventId: string, status: "on_sale" | "draft
       for (const ref of refs) await sendCancellation(ref);
     });
   }
+  forget("events:", "event:", "movies:", "showtimes:", "search:", "seats:");
   revalidatePath("/organizer");
 }
 
@@ -160,7 +163,7 @@ export async function checkInTicket(code: string): Promise<CheckInResult> {
   }
   if (typeof code !== "string") return { result: "not_found" };
   // Scanning is quick by hand; guessing codes is not.
-  if (!hit(`checkin:${user.id}`, 120, 60_000)) return { error: "Too many scans in a minute. Wait a moment." };
+  if (!(await hit(`checkin:${user.id}`, 120, 60_000))) return { error: "Too many scans in a minute. Wait a moment." };
   const clean = code.trim().toLowerCase();
   if (!/^[0-9a-f]{32}$/.test(clean)) return { result: "not_found" };
   // Organizers may only scan tickets for their own events.
@@ -202,6 +205,7 @@ export async function adminCancel(ref: string): Promise<{ error?: string }> {
   } catch (err) {
     return { error: dbErrorCode(err) ?? "Could not cancel." };
   }
+  forget("seats:", "event:");
   await refundCancelledBooking(ref, true);
   after(() => sendCancellation(ref));
   revalidatePath("/admin");
@@ -281,6 +285,7 @@ export async function rollForwardUnsold(): Promise<{ moved: number }> {
        and not exists (select 1 from bookings b where b.event_id = e.id)
     returning e.id`;
   await sql`insert into audit_log (actor_id, action, entity, entity_id, detail) values (${admin.id}, 'roll_forward', 'events', 'unsold', ${JSON.stringify({ moved: rows.length })})`;
+  forget("events:", "event:", "movies:", "showtimes:", "search:", "seats:");
   revalidatePath("/", "layout");
   return { moved: rows.length };
 }
