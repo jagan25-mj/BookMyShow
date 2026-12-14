@@ -58,3 +58,6 @@ begin
    where id = pay.id;
   return v_ref;
 end $$;
+
+-- Booking emails are sent once: the first sender claims the booking.
+alter table bookings add column if not exists emailed_at timestamptz;

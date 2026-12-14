@@ -1,6 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { sendBookingConfirmation, sendCancellation } from "@/lib/email";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { dbErrorCode, sql } from "@/lib/db";
@@ -102,6 +104,7 @@ export async function confirmBooking(holdId: string, promo: string | null): Prom
   } catch (err) {
     return { error: friendly(err).error };
   }
+  after(() => sendBookingConfirmation(ref));
   revalidatePath("/bookings");
   redirect(`/bookings/${ref}?new=1`);
 }
@@ -116,6 +119,7 @@ export async function cancelBooking(ref: string): Promise<{ error?: string; ok?:
     return { error: friendly(err).error };
   }
   await refundCancelledBooking(ref, false);
+  after(() => sendCancellation(ref));
   revalidatePath(`/bookings/${ref}`);
   return { ok: true };
 }
@@ -178,6 +182,8 @@ export async function completePayment(orderId: string, paymentId: string, signat
     return { error: MESSAGES.PAYMENT_NOT_CAPTURED };
   }
   if (!result.ok) return { error: result.refunded ? MESSAGES.PAYMENT_REFUNDED : (MESSAGES[result.code] ?? MESSAGES.PAYMENT_NOT_CAPTURED) };
+  const booked = result.ref;
+  after(() => sendBookingConfirmation(booked));
   revalidatePath("/bookings");
-  redirect(`/bookings/${result.ref}?new=1`);
+  redirect(`/bookings/${booked}?new=1`);
 }

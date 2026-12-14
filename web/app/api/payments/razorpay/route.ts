@@ -1,4 +1,6 @@
+import { after } from "next/server";
 import { settlePayment } from "@/lib/checkout";
+import { sendBookingConfirmation } from "@/lib/email";
 import { isOrderId, isPaymentId, sameSignature, webhookSignature } from "@/lib/payments";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +26,7 @@ export async function POST(req: Request) {
     try {
       const r = await settlePayment(p.order_id, p.id);
       if (!r.ok && r.code === "PAYMENT_NOT_FOUND") return new Response("ignored");
+      if (r.ok) after(() => sendBookingConfirmation(r.ref));
     } catch (err) {
       console.error("webhook settle failed", err);
       return new Response("retry", { status: 500 }); // Razorpay retries
