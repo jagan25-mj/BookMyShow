@@ -5,7 +5,11 @@ import { Hero } from "@/components/Cards";
 import { ShareButton } from "@/components/ShareButton";
 import { dateTimeLabel, rupees } from "@/lib/format";
 import { eventBySlug } from "@/lib/queries";
-import { currentUser } from "@/lib/session";
+
+/** The same page for everyone, so it is rendered at most every 30 seconds and can sit on a CDN. */
+export const revalidate = 30;
+// Its database reads go over fetch without a cache hint; this keeps the page cacheable anyway.
+export const dynamic = "force-static";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const e = await eventBySlug((await params).slug);
@@ -23,11 +27,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function EventPage({ params }: { params: Promise<{ slug: string }> }) {
   const e = await eventBySlug((await params).slug);
   if (!e || e.movie_id) notFound();
-  if (e.status === "draft") {
-    // Drafts are visible only to the people who can publish them.
-    const user = await currentUser();
-    if (!user || user.role === "customer") notFound();
-  }
+  if (e.status === "draft") notFound(); // Not public until the organizer publishes it.
   const free = e.prices.reduce((n, p) => n + p.free, 0);
   const past = new Date(e.starts_at) < new Date();
   return (
