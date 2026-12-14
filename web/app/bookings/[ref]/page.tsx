@@ -23,6 +23,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         <div className="mb-6 rounded-2xl bg-ok px-5 py-4 text-white" role="status">
           <p className="font-display text-xl font-bold">You’re booked!</p>
           <p className="text-sm text-white/85">Show the QR code for each seat at the entrance.</p>
+          <a href={`/api/events/${b.event_id}/calendar`} className="mt-2 inline-block text-sm font-semibold underline">Add to calendar</a>
         </div>
       )}
       <p className="eyebrow">Booking {b.ref}</p>

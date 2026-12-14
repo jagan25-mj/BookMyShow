@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Hero } from "@/components/Cards";
+import { ShareButton } from "@/components/ShareButton";
 import { dateTimeLabel, rupees } from "@/lib/format";
 import { eventBySlug } from "@/lib/queries";
 import { currentUser } from "@/lib/session";
@@ -40,7 +41,7 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
           <div><dt className="text-white/60">Where</dt><dd className="font-semibold">{e.venue_name}, {e.city}</dd></div>
           <div><dt className="text-white/60">Seats left</dt><dd className="font-semibold">{free.toLocaleString("en-IN")} of {e.seat_count.toLocaleString("en-IN")}</dd></div>
         </dl>
-        <div className="mt-8">
+        <div className="mt-8 flex flex-wrap gap-2">
           {e.status === "on_sale" && !past && free > 0 ? (
             <Link href={`/book/${e.id}`} className="btn bg-flare px-7 py-3 text-base text-ink hover:bg-white" data-testid="book-now">
               Pick seats in 3D
@@ -48,6 +49,8 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
           ) : (
             <span className="btn cursor-default bg-white/15 text-white">{e.status === "cancelled" ? "Cancelled" : "Sold out"}</span>
           )}
+          <ShareButton title={e.title} text={`${e.title} · ${dateTimeLabel(e.starts_at)}`} className="btn border border-white/30 text-white hover:border-white" />
+          <a href={`/api/events/${e.id}/calendar`} className="btn border border-white/30 text-white hover:border-white">Add to calendar</a>
         </div>
       </Hero>
       <div className="mx-auto grid max-w-6xl gap-8 px-5 py-10 md:grid-cols-[1fr_340px]">

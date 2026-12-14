@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Hero, Poster } from "@/components/Cards";
+import { ShareButton } from "@/components/ShareButton";
 import { dayLabel, istDate, rupees, runtime, timeLabel } from "@/lib/format";
 import { currentCity, movie, showtimes } from "@/lib/queries";
 
@@ -38,6 +39,7 @@ export default async function MoviePage({ params, searchParams }: { params: Prom
           </div>
           <div>
             <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl">{m.title}</h1>
+            <ShareButton title={m.title} text={`${m.title}: tickets and showtimes`} className="mt-3 text-sm font-semibold text-white/80 underline hover:text-white" />
             {m.rating_x10 != null && (
               <p className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2">
                 <span className="text-xl text-flare">★</span>
