@@ -77,10 +77,10 @@ export function EventTile({ event }: { event: EventCard }) {
 export function Rail({ title, href, children }: { title: string; href?: string; children: React.ReactNode }) {
   return (
     <section className="mx-auto mt-12 max-w-6xl px-5">
-      <div className="mb-5 flex items-end justify-between">
+      <div className="mb-5 flex items-end justify-between gap-4">
         <h2 className="font-display text-2xl font-bold tracking-tight">{title}</h2>
         {href && (
-          <Link href={href} className="text-sm font-semibold text-brand hover:underline">
+          <Link href={href} className="shrink-0 whitespace-nowrap text-sm font-semibold text-brand hover:underline">
             See all →
           </Link>
         )}

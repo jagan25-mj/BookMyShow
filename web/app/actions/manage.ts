@@ -265,3 +265,22 @@ export async function retryRefund(ref: string): Promise<{ error?: string }> {
   revalidatePath("/admin");
   return left.length ? { error: "Refund failed again; check the Razorpay dashboard." } : {};
 }
+
+/**
+ * Keeps a demo catalogue fresh: events and shows that have passed without selling a ticket
+ * move forward by whole weeks (same weekday and time), so the site never looks empty.
+ * Anything that sold tickets is left as history.
+ */
+export async function rollForwardUnsold(): Promise<{ moved: number }> {
+  const admin = await staff("admin");
+  const rows = await sql`
+    update events e
+       set starts_at = e.starts_at + ceil(extract(epoch from now() - e.starts_at) / 604800.0) * interval '7 days',
+           updated_at = now()
+     where e.starts_at < now() and e.status in ('on_sale', 'sold_out')
+       and not exists (select 1 from bookings b where b.event_id = e.id)
+    returning e.id`;
+  await sql`insert into audit_log (actor_id, action, entity, entity_id, detail) values (${admin.id}, 'roll_forward', 'events', 'unsold', ${JSON.stringify({ moved: rows.length })})`;
+  revalidatePath("/", "layout");
+  return { moved: rows.length };
+}
