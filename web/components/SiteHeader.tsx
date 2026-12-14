@@ -2,16 +2,17 @@ import Link from "next/link";
 import { signOutAction } from "@/app/actions/auth";
 import { cities, currentCity } from "@/lib/queries";
 import { currentUser } from "@/lib/session";
+import { SITE } from "@/lib/site";
 import { NavLink } from "./NavLink";
 
 export async function SiteHeader() {
   const [user, city, all] = await Promise.all([currentUser(), currentCity(), cities()]);
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-ink text-white">
-      <div className="mx-auto flex max-w-6xl items-center gap-4 px-5 py-3">
-        <Link href="/" className="flex items-center gap-2" aria-label="Grandstand home">
-          <span aria-hidden className="grid h-8 w-8 place-items-center rounded-lg bg-flare font-display text-lg font-black text-ink">G</span>
-          <span className="font-display text-xl font-bold tracking-tight">Grandstand</span>
+      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5">
+        <Link href="/" className="flex items-center gap-2" aria-label={`${SITE.name} home`}>
+          <span aria-hidden className="grid h-8 w-8 place-items-center rounded-lg bg-flare font-display text-lg font-black text-ink">{SITE.name.slice(0, 1)}</span>
+          <span className="font-display text-lg font-bold tracking-tight max-[400px]:sr-only sm:text-xl">{SITE.name}</span>
         </Link>
         <nav aria-label="Main" className="ml-4 hidden items-center gap-1 sm:flex">
           <NavLink href="/movies">Movies</NavLink>
@@ -19,7 +20,7 @@ export async function SiteHeader() {
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <details className="relative">
-            <summary className="cursor-pointer list-none rounded-full border border-white/20 px-3 py-1.5 text-sm hover:border-white/60" data-testid="city-picker">
+            <summary className="cursor-pointer list-none whitespace-nowrap rounded-full border border-white/20 px-3 py-1.5 text-sm hover:border-white/60" data-testid="city-picker">
               <span className="sr-only">City: </span>
               {city.name} <span aria-hidden>▾</span>
             </summary>
@@ -55,7 +56,7 @@ export async function SiteHeader() {
               </ul>
             </details>
           ) : (
-            <Link href="/sign-in" className="btn bg-white px-4 py-1.5 text-ink hover:bg-flare">Sign in</Link>
+            <Link href="/sign-in" className="btn whitespace-nowrap bg-white px-4 py-1.5 text-ink hover:bg-flare">Sign in</Link>
           )}
         </div>
       </div>

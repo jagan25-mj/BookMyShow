@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { adminCancel, createPromo, retryRefund, setPromoActive, setRole } from "@/app/actions/manage";
+import { adminCancel, createPromo, retryRefund, rollForwardUnsold, setPromoActive, setRole } from "@/app/actions/manage";
 
 type Role = "customer" | "organizer" | "admin";
 
@@ -90,5 +90,18 @@ export function PromoForm() {
       {state?.error && <p className="text-bad" role="alert">{state.error}</p>}
       {state?.ok && <p className="text-ok" role="status">{state.ok}</p>}
     </form>
+  );
+}
+
+export function RollForward({ past }: { past: number }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <div className="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-card px-5 py-4 text-sm">
+      <p className="flex-1">{past ? `${past} unsold event${past > 1 ? "s and shows have" : " or show has"} already passed.` : "No unsold events in the past."} Moving them forward a week at a time keeps the listings full while you set up real ones.</p>
+      {msg ? <span className="text-muted" role="status">{msg}</span> : (
+        <button className="btn-ghost" disabled={pending || !past} onClick={() => start(async () => setMsg(`Moved ${(await rollForwardUnsold()).moved}.`))}>{pending ? "Moving…" : "Move them forward"}</button>
+      )}
+    </div>
   );
 }
