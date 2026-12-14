@@ -1,6 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { refundCancelledBooking } from "@/lib/checkout";
+import { sendCancellation } from "@/lib/email";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { dbErrorCode, sql } from "@/lib/db";
@@ -179,6 +182,8 @@ export async function adminCancel(ref: string): Promise<{ error?: string }> {
   } catch (err) {
     return { error: dbErrorCode(err) ?? "Could not cancel." };
   }
+  await refundCancelledBooking(ref, true);
+  after(() => sendCancellation(ref));
   revalidatePath("/admin");
   return {};
 }

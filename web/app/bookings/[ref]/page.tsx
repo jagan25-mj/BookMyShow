@@ -31,7 +31,11 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         {dateTimeLabel(b.starts_at)} · {b.venue_name}, {b.city}
         {isMovie && b.format ? ` · ${b.format} · ${b.language}` : ""}
       </p>
-      {b.status === "cancelled" && <p className="mt-4 rounded-lg bg-bad/10 px-4 py-3 text-sm font-semibold text-bad">This booking was cancelled. Its tickets no longer work.</p>}
+      {b.status === "cancelled" && <p className="mt-4 rounded-lg bg-bad/10 px-4 py-3 text-sm font-semibold text-bad">
+        This booking was cancelled. Its tickets no longer work.
+        {b.refund_paise > 0 && ` A refund of ${rupees(b.refund_paise)} is on its way to your original payment method (5 to 7 working days).`}
+        {b.payment === "paid" && b.refund_paise === 0 && " Your refund is being processed."}
+      </p>}
 
       <ul className="mt-8 grid gap-4 sm:grid-cols-2">
         {b.tickets.map((t, i) => (
