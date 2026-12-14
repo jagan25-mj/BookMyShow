@@ -41,7 +41,7 @@ export default async function Organizer({ searchParams }: { searchParams: Promis
         {[
           ["Upcoming events and shows", events.length.toLocaleString("en-IN")],
           ["Tickets sold", totals.sold.toLocaleString("en-IN")],
-          ["Booking value (not collected yet)", rupees(totals.gross)],
+          ["Booking value", rupees(totals.gross)],
         ].map(([k, v]) => (
           <div key={k} className="rounded-2xl border border-line bg-card p-5">
             <p className="text-sm text-muted">{k}</p>
@@ -64,9 +64,9 @@ export default async function Organizer({ searchParams }: { searchParams: Promis
                   <span className="mt-1 block h-1.5 w-24 overflow-hidden rounded bg-line"><span className="block h-full bg-brand" style={{ width: `${Math.min(100, (e.sold / e.seat_count) * 100)}%` }} /></span>
                   {e.held > 0 && <span className="text-xs text-muted">{e.held} held now</span>}
                 </td>
-                <td className="px-4 py-3">{e.checked_in}</td>
+                <td className="px-4 py-3">{e.checked_in}{e.sold > 0 && <a className="mt-1 block text-xs text-brand underline" href={`/api/organizer/events/${e.id}/attendees`}>Attendee list (CSV)</a>}</td>
                 <td className="px-4 py-3">{rupees(e.gross)}</td>
-                <td className="px-4 py-3"><EventStatusButtons id={e.id} status={e.status} /></td>
+                <td className="px-4 py-3"><EventStatusButtons id={e.id} status={e.status} sold={e.sold} /></td>
               </tr>
             ))}
           </tbody>

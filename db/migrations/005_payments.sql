@@ -23,6 +23,9 @@ begin
   select * into r from seat_reservations where id = p_hold for update;
   if not found or r.user_id <> p_user then raise exception 'HOLD_NOT_FOUND'; end if;
   if r.status <> 'active' or r.expires_at < now() then raise exception 'HOLD_EXPIRED'; end if;
+  if not exists (select 1 from events e where e.id = r.event_id and e.status in ('on_sale', 'sold_out') and e.starts_at > now()) then
+    raise exception 'NOT_ON_SALE';
+  end if;
 
   select * into q from price_quote(r.event_id, r.seat_indexes, p_promo);
   v_until := greatest(r.expires_at, now() + interval '15 minutes');

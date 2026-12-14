@@ -123,9 +123,29 @@ export async function setEventStatus(eventId: string, status: "on_sale" | "draft
   const input = statusInput.safeParse({ eventId, status });
   if (!input.success) throw new Error("BAD_INPUT");
   const orgs = (await organizersFor(user)).map((o) => o.id);
-  const changed = await sql`update events set status = ${status}, updated_at = now() where id = ${eventId} and organizer_id = any(${orgs}::uuid[]) returning id`;
+  const changed = await sql`
+    update events set status = ${status}, updated_at = now()
+     where id = ${eventId} and status <> 'cancelled'
+       and (organizer_id = any(${orgs}::uuid[]) or ${user.role === "admin"})
+    returning id`;
   if (!changed.length) return;
   await sql`insert into audit_log (actor_id, action, entity, entity_id, detail) values (${user.id}, 'status', 'event', ${eventId}, ${JSON.stringify({ status })})`;
+  if (status === "cancelled") {
+    // The organizer called it off: every booking is cancelled and refunded in full.
+    // Seats people are holding right now are let go, so nobody can finish booking them.
+    await sql`
+      with gone as (update seat_reservations set status = 'released' where event_id = ${eventId} and status = 'active' returning id)
+      update event_seat_inventory i set status = 'available', hold_id = null, held_until = null
+        from gone where i.hold_id = gone.id and i.status = 'held'`;
+    const refs = (await sql`select ref from bookings where event_id = ${eventId} and status = 'confirmed'`).map((r) => r.ref as string);
+    for (const ref of refs) {
+      await sql`select cancel_booking(${user.id}::uuid, ${ref}, true)`;
+      await refundCancelledBooking(ref, true);
+    }
+    after(async () => {
+      for (const ref of refs) await sendCancellation(ref);
+    });
+  }
   revalidatePath("/organizer");
 }
 
@@ -186,4 +206,62 @@ export async function adminCancel(ref: string): Promise<{ error?: string }> {
   after(() => sendCancellation(ref));
   revalidatePath("/admin");
   return {};
+}
+
+const promoInput = z.object({
+  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{4,20}$/, "Codes are 4 to 20 letters and digits."),
+  title: z.string().trim().min(3).max(80),
+  kind: z.enum(["percent", "flat"]),
+  amount: z.coerce.number().positive(),
+  maxOff: z.coerce.number().min(0).optional(),
+  minOrder: z.coerce.number().min(0).default(0),
+  days: z.coerce.number().int().min(1).max(365),
+});
+
+/** Creates an offer code. Amounts are typed in rupees. */
+export async function createPromo(_prev: FormState, form: FormData): Promise<FormState> {
+  try {
+    await staff("admin");
+  } catch {
+    return { error: "Admins only." };
+  }
+  const v = promoInput.safeParse({
+    code: form.get("code"), title: form.get("title"), kind: form.get("kind"), amount: form.get("amount"),
+    maxOff: form.get("maxOff") || undefined, minOrder: form.get("minOrder") || 0, days: form.get("days"),
+  });
+  if (!v.success) return { error: v.error.issues[0]?.message ?? "Check the fields." };
+  const d = v.data;
+  if (d.kind === "percent" && (d.amount > 100 || !Number.isInteger(d.amount))) return { error: "A percentage is a whole number from 1 to 100." };
+  const paise = (r: number | undefined) => (r === undefined ? null : Math.round(r * 100));
+  try {
+    await sql`
+      insert into promotions (code, title, percent_off, flat_off_paise, max_off_paise, min_order_paise, starts_at, ends_at)
+      values (${d.code}, ${d.title}, ${d.kind === "percent" ? d.amount : null}, ${d.kind === "flat" ? paise(d.amount) : null},
+              ${paise(d.maxOff)}, ${paise(d.minOrder)}, now(), now() + make_interval(days => ${d.days}))`;
+  } catch (err) {
+    return { error: /duplicate key/.test(String(err)) ? "That code already exists." : "Could not save the code." };
+  }
+  revalidatePath("/admin");
+  return { ok: `Code ${d.code} is live.` };
+}
+
+export async function setPromoActive(code: string, active: boolean): Promise<void> {
+  await staff("admin");
+  if (typeof code !== "string" || !/^[A-Z0-9]{4,20}$/.test(code)) return;
+  await sql`update promotions set is_active = ${!!active} where code = ${code}`;
+  revalidatePath("/admin");
+}
+
+/** Tries again a refund that Razorpay refused or that timed out. */
+export async function retryRefund(ref: string): Promise<{ error?: string }> {
+  const admin = await staff("admin").catch(() => null);
+  if (!admin) return { error: "Admins only." };
+  if (typeof ref !== "string" || !/^GS-[A-Z0-9]{8}$/.test(ref)) return { error: "BOOKING_NOT_FOUND" };
+  await sql`update payments p set status = 'captured', updated_at = now() from bookings b
+             where p.booking_id = b.id and b.ref = ${ref} and p.status = 'refund_pending' and b.status = 'cancelled'`;
+  const byAdmin = await sql`select 1 from audit_log where entity = 'booking' and entity_id = ${ref} and action = 'admin_cancel'`;
+  await refundCancelledBooking(ref, byAdmin.length > 0);
+  const left = await sql`select 1 from payments p join bookings b on b.id = p.booking_id where b.ref = ${ref} and p.status = 'refund_pending'`;
+  revalidatePath("/admin");
+  return left.length ? { error: "Refund failed again; check the Razorpay dashboard." } : {};
 }

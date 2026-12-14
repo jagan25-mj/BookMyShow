@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { adminCancel, setRole } from "@/app/actions/manage";
+import { useActionState, useState, useTransition } from "react";
+import { adminCancel, createPromo, retryRefund, setPromoActive, setRole } from "@/app/actions/manage";
 
 type Role = "customer" | "organizer" | "admin";
 
@@ -43,5 +43,52 @@ export function AdminBookingCancel({ bookingRef }: { bookingRef: string }) {
     </span>
   ) : (
     <button className="text-xs text-bad underline" onClick={() => setSure(true)}>Cancel</button>
+  );
+}
+
+export function RefundRetry({ bookingRef }: { bookingRef: string }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  if (msg) return <span className="block text-xs text-muted">{msg}</span>;
+  return (
+    <button className="mt-1 block text-xs font-semibold text-bad underline" disabled={pending}
+      onClick={() => start(async () => setMsg((await retryRefund(bookingRef)).error ?? "Refunded"))}>
+      {pending ? "Refunding…" : "Refund stuck: retry"}
+    </button>
+  );
+}
+
+export function PromoToggle({ code, active }: { code: string; active: boolean }) {
+  const [pending, start] = useTransition();
+  return (
+    <button className={`text-xs underline ${active ? "text-bad" : "text-brand"}`} disabled={pending} onClick={() => start(() => setPromoActive(code, !active))}>
+      {active ? "Switch off" : "Switch on"}
+    </button>
+  );
+}
+
+export function PromoForm() {
+  const [state, action, pending] = useActionState(createPromo, undefined);
+  const [kind, setKind] = useState("percent");
+  return (
+    <form action={action} className="space-y-3 rounded-2xl border border-line bg-card p-5 text-sm">
+      <p className="font-semibold">New offer code</p>
+      <label className="block">Code<input name="code" required placeholder="DIWALI20" className="field mt-1 py-2 uppercase" /></label>
+      <label className="block">Shown to customers as<input name="title" required placeholder="20% off, up to ₹200" className="field mt-1 py-2" /></label>
+      <div className="flex gap-2">
+        <label className="block flex-1">Type
+          <select name="kind" value={kind} onChange={(e) => setKind(e.target.value)} className="field mt-1 py-2"><option value="percent">Percent off</option><option value="flat">Rupees off</option></select>
+        </label>
+        <label className="block flex-1">{kind === "percent" ? "Percent" : "Rupees"}<input name="amount" type="number" min="1" step={kind === "percent" ? 1 : 0.01} required className="field mt-1 py-2" /></label>
+      </div>
+      <div className="flex gap-2">
+        {kind === "percent" && <label className="block flex-1">Max off (₹)<input name="maxOff" type="number" min="0" step="0.01" className="field mt-1 py-2" /></label>}
+        <label className="block flex-1">Min order (₹)<input name="minOrder" type="number" min="0" step="0.01" defaultValue="0" className="field mt-1 py-2" /></label>
+      </div>
+      <label className="block">Runs for (days)<input name="days" type="number" min="1" max="365" defaultValue="30" required className="field mt-1 py-2" /></label>
+      <button className="btn-primary w-full" disabled={pending}>{pending ? "Saving…" : "Create code"}</button>
+      {state?.error && <p className="text-bad" role="alert">{state.error}</p>}
+      {state?.ok && <p className="text-ok" role="status">{state.ok}</p>}
+    </form>
   );
 }
