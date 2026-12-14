@@ -53,3 +53,8 @@ body {
 @utility eyebrow {
   @apply text-xs font-semibold uppercase tracking-[0.14em] text-muted;
 }
+
+.legal h2 { font-family: var(--font-bricolage), sans-serif; font-weight: 700; font-size: 1.35rem; margin-top: 2rem; }
+.legal ul { list-style: disc; padding-left: 1.25rem; }
+.legal li + li { margin-top: .35rem; }
+.legal a { color: var(--color-brand); text-decoration: underline; }

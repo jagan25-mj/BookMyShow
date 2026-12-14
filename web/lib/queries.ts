@@ -295,3 +295,14 @@ export async function seatLabels(eventId: string, seats: number[]) {
      where e.id = ${eventId}
      order by ss.seat_index`) as Array<{ seat_index: number; section: string; row_label: string; seat_number: number; price_category: string; label: string; price_paise: number; fee_paise: number }>;
 }
+
+/** Public pages for search engines: movies with upcoming shows and upcoming live events. */
+export async function sitemapEntries(): Promise<{ movies: { slug: string }[]; events: { slug: string; starts_at: string }[] }> {
+  const [movies, events] = await Promise.all([
+    sql`select distinct m.slug from movies m join events e on e.movie_id = m.id
+         where e.status in ('on_sale', 'sold_out') and e.starts_at > now()`,
+    sql`select slug, starts_at from events
+         where movie_id is null and status in ('on_sale', 'sold_out') and starts_at > now()`,
+  ]);
+  return { movies: movies as { slug: string }[], events: events as { slug: string; starts_at: string }[] };
+}
