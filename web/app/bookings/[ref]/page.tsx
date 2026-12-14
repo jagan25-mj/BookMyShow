@@ -5,6 +5,7 @@ import { CancelBooking } from "@/components/CancelBooking";
 import { dateTimeLabel, rupees } from "@/lib/format";
 import { bookingByRef } from "@/lib/queries";
 import { requireUser } from "@/lib/session";
+import { SITE } from "@/lib/site";
 
 export const metadata = { title: "Booking" };
 
@@ -24,6 +25,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
           <p className="font-display text-xl font-bold">You’re booked!</p>
           <p className="text-sm text-white/85">Show the QR code for each seat at the entrance.</p>
           <a href={`/api/events/${b.event_id}/calendar`} className="mt-2 inline-block text-sm font-semibold underline">Add to calendar</a>
+          <Link href="/app" className="ml-4 mt-2 inline-block text-sm font-semibold underline" data-testid="app-link">Your tickets are in the {SITE.name} app too, offline</Link>
         </div>
       )}
       <p className="eyebrow">Booking {b.ref}</p>

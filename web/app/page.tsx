@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AppPromo } from "@/components/AppPromo";
 import { EventTile, Hero, MovieTile, Rail } from "@/components/Cards";
 import { currentCity, liveEvents, moviesNowShowing } from "@/lib/queries";
 
@@ -50,6 +51,8 @@ export default async function Home() {
           </div>
         ))}
       </section>
+
+      <AppPromo />
     </>
   );
 }

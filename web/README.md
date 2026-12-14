@@ -77,3 +77,20 @@ with the site's server actions.
 
 Two bare pages serve the app's web views: `/m/seat-map/<event id>` (the 3D seat map, driven by
 the app over `postMessage`) and `/m/pay` (Razorpay Checkout for an order the API created).
+
+## Linking the site and the app
+
+The site points people to the app ("Get the app" on the home page, in the footer, on My bookings,
+on the booking confirmation and in the confirmation email, a QR code on desktop, and a
+banner on phones), and event, film and ticket links open in the app when it's installed.
+Set these on the host once the store listings exist; until then the prompts lead to `/app`,
+which says the app is coming soon, and the phone banner stays hidden:
+
+| Variable | What it turns on |
+| --- | --- |
+| `APP_STORE_URL`, `PLAY_STORE_URL` | Store buttons, and the phone banner for that store |
+| `IOS_APP_ID` | Safari's own "Open in app" banner (numeric App Store id) |
+| `APPLE_TEAM_ID` (+ `IOS_BUNDLE_ID`) | `/.well-known/apple-app-site-association`, for iOS Universal Links |
+| `ANDROID_CERT_SHA256` (+ `ANDROID_PACKAGE`) | `/.well-known/assetlinks.json`, for Android App Links (fingerprints from Play Console › App integrity, comma separated) |
+
+Bundle id and package default to `com.grandstand.tickets`, as in `mobile/app.json`.

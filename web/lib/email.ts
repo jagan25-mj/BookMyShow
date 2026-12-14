@@ -59,8 +59,9 @@ export async function sendBookingConfirmation(ref: string): Promise<void> {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px">${rows}
 <tr><td style="padding:10px 0;font-weight:bold">${b.payment === "paid" ? "Total paid" : "Total"}</td><td style="padding:10px 0;text-align:right;font-weight:bold">${esc(rupees(b.total_paise))}</td></tr></table>
 <p style="margin:20px 0"><a href="${esc(url)}" style="display:inline-block;background:#5b3df5;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:999px;font-weight:bold">Show my tickets</a></p>
-<p style="margin:0;color:#6b6f7d;font-size:13px">Each seat's QR code is attached. Show it at the entrance; each code works once. You can cancel up to 24 hours before the start from My bookings.</p>`);
-    const text = `You're booked: ${b.title}\n${dateTimeLabel(b.starts_at)} · ${b.venue_name}, ${b.city}\nBooking ${b.ref}\n${b.tickets.map((t, i) => `${i + 1}. ${t.label}: ${t.section} Row ${t.row_label} Seat ${t.seat_number}`).join("\n")}\nTotal ${rupees(b.total_paise)}\nTickets: ${url}`;
+<p style="margin:0;color:#6b6f7d;font-size:13px">Each seat's QR code is attached. Show it at the entrance; each code works once. You can cancel up to 24 hours before the start from My bookings.</p>
+<p style="margin:12px 0 0;color:#6b6f7d;font-size:13px">With the ${esc(SITE.name)} app your tickets open at the gate even without a signal: <a href="${esc(`${SITE.url}/app`)}" style="color:#5b3df5">get the app</a>.</p>`);
+    const text = `You're booked: ${b.title}\n${dateTimeLabel(b.starts_at)} · ${b.venue_name}, ${b.city}\nBooking ${b.ref}\n${b.tickets.map((t, i) => `${i + 1}. ${t.label}: ${t.section} Row ${t.row_label} Seat ${t.seat_number}`).join("\n")}\nTotal ${rupees(b.total_paise)}\nTickets: ${url}\nGet the app (tickets work offline): ${SITE.url}/app`;
     const attachments = await Promise.all(
       b.tickets.map(async (t, i) => ({
         filename: `${b.ref}-ticket-${i + 1}-${t.section}-${t.row_label}${t.seat_number}.png`.replace(/[^A-Za-z0-9._-]/g, ""),

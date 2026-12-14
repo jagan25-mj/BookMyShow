@@ -67,6 +67,15 @@ paid plans are the client's to set up:
 
 `EXPO_PUBLIC_API_URL` in `eas.json` points each build at the site it should use.
 
+## Links between the site and the app
+
+Website links to events (`/events/…`), films (`/movies/…`), seat picking (`/book/…`) and
+bookings (`/bookings/…`) open in the app when it's installed, through iOS Universal Links and
+Android App Links (`app.config.ts` sets them up for the host in `EXPO_PUBLIC_API_URL`), and
+through the `grandstand://` scheme. `src/lib/deep-links.ts` turns each link into the right
+screen. For the phones to trust the site, set `APPLE_TEAM_ID` and `ANDROID_CERT_SHA256` on the
+server (see `web/README.md`), so it serves the two verification files.
+
 ## Server settings the app relies on
 
 - `SITE_URL` on the server must be the public address of the site: the app loads the 3D map
