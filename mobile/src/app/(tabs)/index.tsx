@@ -86,7 +86,7 @@ export default function Home() {
             </ScrollView>
 
             {showMovies && data.movies.length === 0 && (
-              <T style={{ paddingHorizontal: S.lg, marginTop: S.lg, color: C.muted }} testID="movies-empty">
+              <T style={{ paddingHorizontal: S.lg, marginTop: S.lg, color: C.muted }}>
                 {data.loading ? `Finding cinemas and showtimes in ${city.name}. Pull down to refresh in a minute.` : `No shows in ${city.name} right now.`}
               </T>
             )}

@@ -1,6 +1,6 @@
 import { API_URL } from './config';
 import type {
-  BookingDetail, BookingSummary, EventResponse, HomeData, MovieCard, PaymentStart, Quote, SearchResults, SeatState,
+  BookingDetail, BookingSummary, City, EventResponse, HomeData, MovieCard, PaymentStart, Quote, SearchResults, SeatState,
   ServerConfig, Showtime, User,
 } from './types';
 
