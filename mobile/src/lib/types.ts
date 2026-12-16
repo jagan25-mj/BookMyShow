@@ -20,7 +20,7 @@ export interface MovieCard {
   title: string;
   tagline: string | null;
   certificate: string;
-  runtime_min: number;
+  runtime_min: number | null;
   genres: string[];
   languages: string[];
   formats: string[];
@@ -29,6 +29,11 @@ export interface MovieCard {
   release_date: string;
   is_featured: boolean;
   synopsis?: string | null;
+  /** TMDB poster and backdrop, for films that came from TMDB. */
+  poster_url?: string | null;
+  backdrop_url?: string | null;
+  /** 'tmdb', 'wikipedia' or 'grandstand'. */
+  source?: string;
 }
 
 export interface EventCard {
@@ -45,6 +50,8 @@ export interface EventCard {
   is_featured: boolean;
   min_price: number | null;
   status: string;
+  source?: string;
+  competition?: string | null;
 }
 
 export interface Showtime {
@@ -59,6 +66,9 @@ export interface Showtime {
   free: number;
   total: number;
   min_price: number | null;
+  /** 'sample' for a generated schedule at a real cinema. */
+  source?: string;
+  is_approximate?: boolean;
 }
 
 export interface PriceRow {
@@ -83,6 +93,14 @@ export interface EventDetail extends EventCard {
   movie_id: string | null;
   movie_slug: string | null;
   certificate: string | null;
+  poster_url?: string | null;
+  home_team?: string | null;
+  away_team?: string | null;
+  is_approximate?: boolean;
+  capacity_published?: number | null;
+  layout_note?: string | null;
+  venue_slug?: string;
+  source?: string;
   prices: PriceRow[];
 }
 
@@ -183,6 +201,8 @@ export interface HomeData {
   cities: City[];
   movies: MovieCard[];
   events: EventCard[];
+  /** True while the server is still loading this city's cinemas and shows. */
+  loading?: boolean;
 }
 
 export interface SearchResults {

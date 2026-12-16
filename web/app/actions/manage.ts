@@ -11,6 +11,7 @@ import { organizersFor } from "@/lib/organizers";
 import { forget } from "@/lib/memo";
 import { hit } from "@/lib/rate-limit";
 import { currentUser, type User } from "@/lib/session";
+import { stadiumSeatMap } from "@/lib/live/catalog";
 
 async function staff(...roles: User["role"][]): Promise<User> {
   const u = await currentUser();
@@ -47,7 +48,8 @@ export async function markNotificationsRead(): Promise<void> {
 
 const eventInput = z.object({
   organizerId: z.string().uuid(),
-  stadiumId: z.string().uuid(),
+  // A seat map's id, or "venue:<id>" for a real stadium whose seat map is built on first use.
+  stadiumId: z.string().regex(/^(venue:)?[0-9a-f-]{36}$/, "Pick a venue."),
   category: z.enum(["cricket", "football", "basketball", "motorsport", "concerts"]),
   title: z.string().trim().min(3, "Give the event a title.").max(160),
   tagline: z.string().trim().max(160),
@@ -89,9 +91,10 @@ export async function createEvent(_prev: FormState, form: FormData): Promise<For
   const slug = `${d.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80)}-${Math.random().toString(36).slice(2, 7)}`;
   let id: string;
   try {
+    const stadiumId = d.stadiumId.startsWith("venue:") ? await stadiumSeatMap(d.stadiumId.slice(6)) : d.stadiumId;
     const rows = await sql`
       insert into events (organizer_id, category_slug, stadium_id, title, slug, tagline, description, starts_at, duration_min, max_per_order, status, hero_hue)
-      values (${d.organizerId}, ${d.category}, ${d.stadiumId}, ${d.title}, ${slug}, ${d.tagline || null}, ${d.description || null},
+      values (${d.organizerId}, ${d.category}, ${stadiumId}, ${d.title}, ${slug}, ${d.tagline || null}, ${d.description || null},
               ${startsAt.toISOString()}, ${d.duration}, ${d.maxPerOrder}, ${d.publish ? "on_sale" : "draft"}, ${Math.floor(Math.random() * 360)})
       returning id`;
     id = rows[0].id;
@@ -273,7 +276,7 @@ export async function retryRefund(ref: string): Promise<{ error?: string }> {
 /**
  * Keeps a demo catalogue fresh: events and shows that have passed without selling a ticket
  * move forward by whole weeks (same weekday and time), so the site never looks empty.
- * Anything that sold tickets is left as history.
+ * Anything that sold tickets is left as history, and real fixtures and sample shows never move.
  */
 export async function rollForwardUnsold(): Promise<{ moved: number }> {
   const admin = await staff("admin");
@@ -281,11 +284,103 @@ export async function rollForwardUnsold(): Promise<{ moved: number }> {
     update events e
        set starts_at = e.starts_at + ceil(extract(epoch from now() - e.starts_at) / 604800.0) * interval '7 days',
            updated_at = now()
-     where e.starts_at < now() and e.status in ('on_sale', 'sold_out')
+     where e.starts_at < now() and e.status in ('on_sale', 'sold_out') and e.source = 'organizer'
        and not exists (select 1 from bookings b where b.event_id = e.id)
     returning e.id`;
   await sql`insert into audit_log (actor_id, action, entity, entity_id, detail) values (${admin.id}, 'roll_forward', 'events', 'unsold', ${JSON.stringify({ moved: rows.length })})`;
   forget("events:", "event:", "movies:", "showtimes:", "search:", "seats:");
   revalidatePath("/", "layout");
   return { moved: rows.length };
+}
+
+const showInput = z.object({
+  organizerId: z.string().uuid(),
+  screenId: z.string().uuid(),
+  movieId: z.string().uuid(),
+  language: z.string().trim().min(2).max(30),
+  format: z.enum(["2D", "3D", "IMAX 2D", "IMAX 3D", "4DX"]),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date."),
+  times: z.array(z.string().regex(/^\d{2}:\d{2}$/)).min(1, "Add at least one show time.").max(8),
+  prices: z.array(z.coerce.number().min(0).max(100000)).length(3),
+});
+
+/**
+ * A cinema adds its real showtimes for one screen and day. They replace that screen's sample
+ * shows for the day (sample shows with bookings are kept).
+ */
+export async function createShows(_prev: FormState, form: FormData): Promise<FormState> {
+  let user: User;
+  try {
+    user = await staff("organizer", "admin");
+  } catch {
+    return { error: "Only organizers can add showtimes." };
+  }
+  const parsed = showInput.safeParse({
+    organizerId: form.get("organizerId"),
+    screenId: form.get("screenId"),
+    movieId: form.get("movieId"),
+    language: form.get("language"),
+    format: form.get("format"),
+    date: form.get("date"),
+    times: String(form.get("times") ?? "").split(/[\s,]+/).filter(Boolean),
+    prices: ["A", "B", "C"].map((c) => form.get(`price${c}`)),
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const d = parsed.data;
+  if (!(await organizersFor(user)).some((o) => o.id === d.organizerId)) return { error: "You can't add shows for that organizer." };
+  const film = (await sql`select id, slug, title, runtime_min, certificate, poster_hue from movies where id = ${d.movieId}`)[0];
+  const screen = (await sql`select s.id, v.id as venue_id, v.slug as venue_slug from stadiums s join venues v on v.id = s.venue_id where s.id = ${d.screenId} and s.sport = 'cinema'`)[0];
+  if (!film || !screen) return { error: "Pick a screen and a film." };
+  const day0 = new Date(`${d.date}T00:00:00+05:30`).getTime();
+  const day1 = day0 + 86_400_000;
+  await sql`delete from events e where e.stadium_id = ${d.screenId} and e.source = 'sample'
+             and e.starts_at >= ${new Date(day0).toISOString()} and e.starts_at < ${new Date(day1).toISOString()}
+             and not exists (select 1 from bookings b where b.event_id = e.id)
+             and not exists (select 1 from seat_reservations r where r.event_id = e.id)`;
+  let made = 0;
+  for (const t of [...new Set(d.times)].sort()) {
+    const startsAt = new Date(`${d.date}T${t}:00+05:30`);
+    if (startsAt.getTime() < Date.now() + 15 * 60_000) continue;
+    const slug = `${film.slug}-${screen.venue_slug}-${d.date.slice(5)}-${t.replace(":", "")}-${Math.random().toString(36).slice(2, 6)}`.slice(0, 120);
+    const [row] = await sql`
+      insert into events (organizer_id, category_slug, stadium_id, title, slug, starts_at, duration_min, language, age_limit, status, hero_hue,
+                          movie_id, format, source)
+      values (${d.organizerId}, 'movies', ${d.screenId}, ${film.title}, ${slug}, ${startsAt.toISOString()}, ${(film.runtime_min ?? 150) + 15},
+              ${d.language}, ${film.certificate === "A" ? 18 : null}, 'on_sale', ${film.poster_hue}, ${film.id}, ${d.format}, 'organizer')
+      returning id`;
+    const labels = ["Prime", "Classic", "Classic", "Classic"];
+    for (const [i, c] of ["A", "B", "C", "D"].entries()) {
+      await sql`insert into event_pricing (event_id, price_category, label, price_paise, fee_paise)
+                values (${row.id}, ${c}, ${labels[i]}, ${Math.round(d.prices[Math.min(i, 2)] * 100)}, 3000)`;
+    }
+    made++;
+  }
+  await sql`insert into audit_log (actor_id, action, entity, entity_id) values (${user.id}, 'create_shows', 'stadium', ${d.screenId})`;
+  forget("movies:", "showtimes:", "venues:", "search:");
+  revalidatePath("/organizer");
+  return { ok: made ? `${made} show${made === 1 ? "" : "s"} added; that day's sample shows on this screen were replaced.` : "No shows added: every time given has passed." };
+}
+
+/** Admin: read the outside sources again now (films, a city's cinemas and shows, fixtures), in the background. */
+export async function refreshSources(form: FormData): Promise<void> {
+  await staff("admin");
+  const city = String(form.get("city") ?? "");
+  const what = String(form.get("what") ?? "");
+  const { syncMovies } = await import("@/lib/live/tmdb");
+  const { syncCinemas } = await import("@/lib/live/osm");
+  const { syncShows } = await import("@/lib/live/shows");
+  const { syncFixtures } = await import("@/lib/live/fixtures");
+  after(async () => {
+    try {
+      if (what === "movies") await syncMovies(true);
+      if (what === "fixtures") await syncFixtures(true);
+      if (what === "city" && /^[a-z0-9-]{2,40}$/.test(city)) {
+        await syncCinemas(city, true);
+        await syncShows(city, true);
+      }
+    } finally {
+      forget("movies:", "showtimes:", "venues:", "events:", "search:");
+    }
+  });
+  revalidatePath("/admin");
 }

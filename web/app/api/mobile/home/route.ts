@@ -1,4 +1,5 @@
 import { ok } from "@/lib/api";
+import { cityLoading, refreshSoon } from "@/lib/live/refresh";
 import { DEFAULT_CITY, cities, liveEvents, moviesNowShowing, type When } from "@/lib/queries";
 
 /**
@@ -10,6 +11,7 @@ export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
   const all = await cities();
   const city = all.find((c) => c.slug === q.get("city")) ?? all.find((c) => c.slug === DEFAULT_CITY) ?? all[0];
+  refreshSoon(city.slug);
   const whenRaw = q.get("when");
   const when = (["today", "weekend", "week", "month"] as const).find((w) => w === whenRaw) as When | undefined;
   const maxPrice = Number(q.get("maxPrice"));
@@ -20,7 +22,7 @@ export async function GET(req: Request) {
     category === "movies" ? Promise.resolve([]) : liveEvents(city.slug, category, { when, maxPrice: Number.isFinite(maxPrice) && maxPrice > 0 ? Math.floor(maxPrice) : undefined }),
   ]);
   return ok(
-    { city, cities: all.map((c) => ({ slug: c.slug, name: c.name })), movies, events },
+    { city, cities: all.map((c) => ({ slug: c.slug, name: c.name })), movies, events, loading: cityLoading(city.slug) },
     { cache: "public, max-age=0, s-maxage=10, stale-while-revalidate=60" },
   );
 }

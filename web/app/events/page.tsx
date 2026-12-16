@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { EventTile } from "@/components/Cards";
+import { refreshSoon } from "@/lib/live/refresh";
 import { currentCity, liveEvents, type When } from "@/lib/queries";
 
 export const metadata = { title: "Sports & live events" };
@@ -22,6 +23,7 @@ export default async function Events({ searchParams }: { searchParams: Promise<S
   const when = WHEN.find(([w]) => w === sp.when)?.[0];
   const price = PRICES.find(([p]) => String(p) === sp.price)?.[0];
   const city = await currentCity();
+  refreshSoon(city.slug);
   const everywhere = sp.where === "all";
   const events = await liveEvents(everywhere ? null : city.slug, category, { when, maxPrice: price });
   const href = (c?: string, all = everywhere, w: string | null = when ?? null, pr: number | null = price ?? null) => {
@@ -37,6 +39,7 @@ export default async function Events({ searchParams }: { searchParams: Promise<S
     <div className="mx-auto max-w-6xl px-5 py-10">
       <p className="eyebrow">{everywhere ? "All cities" : city.name}</p>
       <h1 className="mt-1 font-display text-4xl font-extrabold tracking-tight">Sports &amp; live events</h1>
+      <p className="mt-2 max-w-2xl text-sm text-muted">Indian Super League and IPL fixtures for the next two weeks, at real stadiums with their real capacity, plus events organisers list here.</p>
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <Link href={href(undefined)} className={`chip ${!category ? "border-brand bg-brand-soft text-brand" : ""}`}>All</Link>
         {CATEGORIES.map(([c, label]) => (
@@ -62,7 +65,7 @@ export default async function Events({ searchParams }: { searchParams: Promise<S
         </div>
       ) : (
         <div className="mt-10 rounded-2xl border border-dashed border-line p-10 text-center text-muted">
-          {when || price ? "Nothing matches those filters." : `Nothing on in ${city.name} yet.`} <Link className="font-semibold text-brand" href={href(category, true)}>See every city</Link>.
+          {when || price ? "Nothing matches those filters." : `No matches or events in ${city.name} in the next two weeks.`} <Link className="font-semibold text-brand" href={href(category, true)}>See every city</Link>.
         </div>
       )}
     </div>

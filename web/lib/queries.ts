@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { sql } from "@/lib/db";
+import { syncCatalog } from "@/lib/live/catalog";
 import { memo } from "@/lib/memo";
 
 export const DEFAULT_CITY = "bengaluru";
@@ -7,10 +8,14 @@ export const DEFAULT_CITY = "bengaluru";
 export interface City {
   slug: string;
   name: string;
+  state?: string | null;
+  lat?: number | null;
+  lon?: number | null;
 }
 
 async function citiesDb(): Promise<City[]> {
-  return (await sql`select slug, name from cities order by is_popular desc, name`) as City[];
+  await syncCatalog();
+  return (await sql`select slug, name, state, lat, lon from cities order by is_popular desc, name`) as City[];
 }
 
 /** The city the visitor picked (cookie), or the default. */
@@ -26,7 +31,7 @@ export interface MovieCard {
   title: string;
   tagline: string | null;
   certificate: string;
-  runtime_min: number;
+  runtime_min: number | null;
   genres: string[];
   languages: string[];
   formats: string[];
@@ -34,22 +39,27 @@ export interface MovieCard {
   poster_hue: number;
   release_date: string;
   is_featured: boolean;
+  /** TMDB poster, when the film came from TMDB. */
+  poster_url?: string | null;
+  backdrop_url?: string | null;
+  source?: string;
   shows?: number;
 }
 
 async function moviesNowShowingDb(city: string, filters: { language?: string; genre?: string } = {}): Promise<MovieCard[]> {
   return (await sql`
     select m.id, m.slug, m.title, m.tagline, m.certificate, m.runtime_min, m.genres, m.languages, m.formats,
-           m.rating_x10, m.poster_hue, m.release_date::text, m.is_featured, count(e.id)::int as shows
+           m.rating_x10, m.poster_hue, m.release_date::text, m.is_featured, m.poster_url, m.backdrop_url, m.source,
+           count(e.id)::int as shows
       from movies m
       join events e on e.movie_id = m.id and e.status = 'on_sale' and e.starts_at > now()
       join stadiums s on s.id = e.stadium_id
       join venues v on v.id = s.venue_id
-     where v.city_slug = ${city}
+     where v.city_slug = ${city} and not v.is_demo
        and (${filters.language ?? null}::text is null or e.language = ${filters.language ?? null})
        and (${filters.genre ?? null}::text is null or ${filters.genre ?? null} = any (m.genres))
      group by m.id
-     order by m.is_featured desc, m.rating_x10 desc nulls last`) as MovieCard[];
+     order by m.is_featured desc, m.popularity desc nulls last, m.rating_x10 desc nulls last`) as MovieCard[];
 }
 
 async function movieDb(slug: string): Promise<(MovieCard & { synopsis: string | null }) | null> {
@@ -69,18 +79,20 @@ export interface Showtime {
   free: number;
   total: number;
   min_price: number;
+  /** 'sample' for a generated schedule, 'organizer' for one the cinema added. */
+  source: string;
+  is_approximate: boolean;
 }
 
 async function showtimesDb(movieId: string, city: string): Promise<Showtime[]> {
   return (await sql`
     select e.id, e.starts_at, e.format, e.language, v.name as venue_name, v.slug as venue_slug, v.address, s.name as screen,
-           (select count(*) from event_seat_inventory i where i.event_id = e.id and i.status = 'available')::int as free,
-           s.seat_count as total,
+           event_free_seats(e.id) as free, s.seat_count as total, e.source, s.is_approximate,
            (select min(price_paise) from event_pricing p where p.event_id = e.id)::int as min_price
       from events e
       join stadiums s on s.id = e.stadium_id
       join venues v on v.id = s.venue_id
-     where e.movie_id = ${movieId} and v.city_slug = ${city} and e.status in ('on_sale', 'sold_out') and e.starts_at > now()
+     where e.movie_id = ${movieId} and v.city_slug = ${city} and not v.is_demo and e.status in ('on_sale', 'sold_out') and e.starts_at > now()
      order by e.starts_at, v.name`) as Showtime[];
 }
 
@@ -98,6 +110,8 @@ export interface EventCard {
   is_featured: boolean;
   min_price: number;
   status: string;
+  source?: string;
+  competition?: string | null;
 }
 
 /** Sports, concerts and other live events (not film shows). City null: every city. */
@@ -123,14 +137,14 @@ async function liveEventsDb(city: string | null, category?: string, opts: { when
   const max = opts.maxPrice ?? null;
   return (await sql`
     select e.id, e.slug, e.title, e.tagline, e.category_slug, c.name as category, e.starts_at, v.name as venue_name,
-           ci.name as city, e.hero_hue, e.is_featured, e.status,
+           ci.name as city, e.hero_hue, e.is_featured, e.status, e.source, e.competition,
            (select min(price_paise) from event_pricing p where p.event_id = e.id)::int as min_price
       from events e
       join event_categories c on c.slug = e.category_slug
       join stadiums s on s.id = e.stadium_id
       join venues v on v.id = s.venue_id
       join cities ci on ci.slug = v.city_slug
-     where e.movie_id is null and e.status in ('on_sale', 'sold_out') and e.starts_at > now()
+     where e.movie_id is null and e.status in ('on_sale', 'sold_out') and e.starts_at > now() and not v.is_demo
        and (${city}::text is null or v.city_slug = ${city})
        and (${category ?? null}::text is null or e.category_slug = ${category ?? null})
        and (${from}::timestamptz is null or e.starts_at >= ${from}::timestamptz)
@@ -161,6 +175,13 @@ export interface EventDetail extends EventCard {
   movie_id: string | null;
   movie_slug: string | null;
   certificate: string | null;
+  poster_url: string | null;
+  home_team: string | null;
+  away_team: string | null;
+  is_approximate: boolean;
+  capacity_published: number | null;
+  layout_note: string | null;
+  venue_slug: string;
   prices: PriceRow[];
 }
 
@@ -168,8 +189,9 @@ async function detail(where: "id" | "slug", value: string): Promise<EventDetail 
   const rows = await sql`
     select e.id, e.slug, e.title, e.tagline, e.description, e.category_slug, c.name as category, e.starts_at, e.duration_min,
            e.language, e.age_limit, e.hero_hue, e.is_featured, e.status, e.max_per_order, e.format, e.movie_id,
-           m.slug as movie_slug, m.certificate,
-           v.name as venue_name, v.address, ci.name as city, s.name as stadium_name, s.sport, s.seat_count,
+           m.slug as movie_slug, m.certificate, m.poster_url, e.source, e.competition, e.home_team, e.away_team,
+           v.name as venue_name, v.slug as venue_slug, v.address, ci.name as city, s.name as stadium_name, s.sport, s.seat_count,
+           s.is_approximate, s.capacity_published, s.layout_note,
            (select min(price_paise) from event_pricing p where p.event_id = e.id)::int as min_price
       from events e
       join event_categories c on c.slug = e.category_slug
@@ -181,11 +203,10 @@ async function detail(where: "id" | "slug", value: string): Promise<EventDetail 
   const e = rows[0] as EventDetail | undefined;
   if (!e) return null;
   e.prices = (await sql`
-    select p.price_category, p.label, p.price_paise::int, p.fee_paise::int,
-           (select count(*) from event_seat_inventory i where i.event_id = p.event_id and i.price_category = p.price_category and i.status = 'available')::int as free
+    select p.price_category, p.label, p.price_paise::int, p.fee_paise::int, f.free
       from event_pricing p
+      join event_categories_free(${e.id}::uuid) f on f.price_category = p.price_category
      where p.event_id = ${e.id}
-       and exists (select 1 from event_seat_inventory i where i.event_id = p.event_id and i.price_category = p.price_category)
      order by p.price_paise desc`) as PriceRow[];
   return e;
 }
@@ -215,6 +236,8 @@ export interface SeatState {
 
 /** Every seat that isn't free, after letting go of holds that have run out. Never trusts the client. */
 export async function seatState(eventId: string, userId: string | null): Promise<SeatState> {
+  // Shows and matches get their seat inventory when someone first opens the seat map.
+  await sql`select ensure_event_inventory(${eventId}::uuid)`;
   await sql`select expire_holds(${eventId}::uuid)`;
   const rows = (await sql`
     select i.seat_index, i.status, r.user_id = ${userId}::uuid as mine
@@ -325,9 +348,10 @@ export async function seatLabels(eventId: string, seats: number[]) {
 export async function sitemapEntries(): Promise<{ movies: { slug: string }[]; events: { slug: string; starts_at: string }[] }> {
   const [movies, events] = await Promise.all([
     sql`select distinct m.slug from movies m join events e on e.movie_id = m.id
-         where e.status in ('on_sale', 'sold_out') and e.starts_at > now()`,
-    sql`select slug, starts_at from events
-         where movie_id is null and status in ('on_sale', 'sold_out') and starts_at > now()`,
+         where e.status in ('on_sale', 'sold_out') and e.starts_at > now() and e.source <> 'sample'
+         union select m.slug from movies m where m.source = 'tmdb' and m.is_featured`,
+    sql`select e.slug, e.starts_at from events e join stadiums s on s.id = e.stadium_id join venues v on v.id = s.venue_id
+         where e.movie_id is null and e.status in ('on_sale', 'sold_out') and e.starts_at > now() and not v.is_demo`,
   ]);
   return { movies: movies as { slug: string }[], events: events as { slug: string; starts_at: string }[] };
 }
@@ -339,11 +363,12 @@ async function searchDb(q: string): Promise<SearchResults> {
   const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const [movies, events, venues] = await Promise.all([
     sql`select m.id, m.slug, m.title, m.tagline, m.certificate, m.runtime_min, m.genres, m.languages, m.formats,
-               m.rating_x10, m.poster_hue, m.release_date::text, m.is_featured
+               m.rating_x10, m.poster_hue, m.release_date::text, m.is_featured, m.poster_url, m.source
           from movies m
          where (m.title ilike ${like} or array_to_string(m.genres, ' ') ilike ${like})
-           and exists (select 1 from events e where e.movie_id = m.id and e.status = 'on_sale' and e.starts_at > now())
-         order by m.is_featured desc, m.rating_x10 desc nulls last limit 12`,
+           and exists (select 1 from events e join stadiums s on s.id = e.stadium_id join venues v on v.id = s.venue_id
+                        where e.movie_id = m.id and e.status = 'on_sale' and e.starts_at > now() and not v.is_demo)
+         order by m.is_featured desc, m.popularity desc nulls last limit 12`,
     sql`select e.id, e.slug, e.title, e.tagline, e.category_slug, c.name as category, e.starts_at, v.name as venue_name,
                ci.name as city, e.hero_hue, e.is_featured, e.status,
                (select min(price_paise) from event_pricing p where p.event_id = e.id)::int as min_price
@@ -352,12 +377,12 @@ async function searchDb(q: string): Promise<SearchResults> {
           join stadiums s on s.id = e.stadium_id
           join venues v on v.id = s.venue_id
           join cities ci on ci.slug = v.city_slug
-         where e.movie_id is null and e.status in ('on_sale', 'sold_out') and e.starts_at > now()
+         where e.movie_id is null and e.status in ('on_sale', 'sold_out') and e.starts_at > now() and not v.is_demo
            and (e.title ilike ${like} or coalesce(e.tagline, '') ilike ${like} or c.name ilike ${like} or v.name ilike ${like} or ci.name ilike ${like})
          order by e.starts_at limit 24`,
     sql`select v.slug, v.name, ci.name as city, v.address from venues v join cities ci on ci.slug = v.city_slug
-         where v.name ilike ${like} or ci.name ilike ${like} or coalesce(v.address, '') ilike ${like}
-         order by v.name limit 12`,
+         where not v.is_demo and (v.name ilike ${like} or ci.name ilike ${like} or coalesce(v.address, '') ilike ${like})
+         order by v.kind = 'stadium' desc, v.name limit 12`,
   ]);
   return { movies: movies as MovieCard[], events: events as EventCard[], venues: venues as SearchResults["venues"] };
 }
@@ -388,3 +413,57 @@ export const publicSeatState = (eventId: string): Promise<Omit<SeatState, "mine"
     for (const r of rows) (r.status === "held" ? out.held : r.status === "booked" ? out.booked : out.blocked).push(r.seat_index);
     return out;
   });
+
+export interface VenueRow {
+  id: string;
+  slug: string;
+  name: string;
+  kind: "cinema" | "stadium";
+  address: string | null;
+  brand: string | null;
+  capacity: number | null;
+  screens: number | null;
+  screens_known: boolean;
+  source: string;
+  source_url: string | null;
+  lat: number | null;
+  lon: number | null;
+  upcoming: number;
+}
+
+/** Real cinemas and stadiums in a city, with how many shows or matches they have coming up. */
+async function venuesDb(city: string): Promise<VenueRow[]> {
+  return (await sql`
+    select v.id, v.slug, v.name, v.kind, v.address, v.brand, v.capacity, v.screens, v.screens_known, v.source, v.source_url, v.lat, v.lon,
+           (select count(*) from events e join stadiums s on s.id = e.stadium_id
+             where s.venue_id = v.id and e.status = 'on_sale' and e.starts_at > now())::int as upcoming
+      from venues v
+     where v.city_slug = ${city} and not v.is_demo
+     order by v.kind, upcoming desc, v.name`) as VenueRow[];
+}
+
+export interface VenueDetail extends VenueRow {
+  city: string;
+  screens_list: Array<{ id: string; name: string; seat_count: number; engine_venue: string; is_approximate: boolean; layout_note: string | null }>;
+  events: Array<{ id: string; slug: string; title: string; starts_at: string; movie_slug: string | null; format: string | null; language: string | null; screen: string; source: string }>;
+}
+
+async function venueDb(slug: string): Promise<VenueDetail | null> {
+  const v = (await sql`
+    select v.id, v.slug, v.name, v.kind, v.address, v.brand, v.capacity, v.screens, v.screens_known, v.source, v.source_url, v.lat, v.lon,
+           ci.name as city, 0 as upcoming
+      from venues v join cities ci on ci.slug = v.city_slug
+     where v.slug = ${slug} and not v.is_demo`)[0] as VenueDetail | undefined;
+  if (!v) return null;
+  v.screens_list = (await sql`select id, name, seat_count, engine_venue, is_approximate, layout_note from stadiums where venue_id = ${v.id} order by name`) as VenueDetail["screens_list"];
+  v.events = (await sql`
+    select e.id, e.slug, e.title, e.starts_at, m.slug as movie_slug, e.format, e.language, s.name as screen, e.source
+      from events e join stadiums s on s.id = e.stadium_id left join movies m on m.id = e.movie_id
+     where s.venue_id = ${v.id} and e.status = 'on_sale' and e.starts_at > now()
+     order by e.starts_at limit 200`) as VenueDetail["events"];
+  v.upcoming = v.events.length;
+  return v;
+}
+
+export const venuesIn = (city: string) => memo(`venues:${city}`, 30_000, () => venuesDb(city));
+export const venue = (slug: string) => memo(`venues:one:${slug}`, 30_000, () => venueDb(slug));

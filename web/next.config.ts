@@ -12,7 +12,8 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com${dev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://*.razorpay.com",
+  // Film posters and backdrops come from TMDB's image server.
+  "img-src 'self' data: blob: https://*.razorpay.com https://image.tmdb.org",
   "font-src 'self' data:",
   `connect-src 'self' ${rzp} https://lumberjack.razorpay.com${dev ? " ws:" : ""}`,
   `frame-src ${rzp}`,
@@ -31,8 +32,8 @@ const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  // The organizer's ticket scanner needs this site's camera; nothing needs anything else.
-  { key: "Permissions-Policy", value: 'camera=(self), microphone=(), geolocation=(), payment=(self "https://api.razorpay.com" "https://checkout.razorpay.com"), usb=()' },
+  // The organizer's ticket scanner needs this site's camera; "Use my location" picks the nearest city.
+  { key: "Permissions-Policy", value: 'camera=(self), microphone=(), geolocation=(self), payment=(self "https://api.razorpay.com" "https://checkout.razorpay.com"), usb=()' },
   // Checkout opens bank and 3-D Secure pages in popups that must be able to report back.
   { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
 ];

@@ -80,6 +80,9 @@ export const api = {
   me: () => request<{ user: User; unread: number }>('/api/mobile/me'),
 
   home: (p: { city?: string; category?: string; when?: When; maxPrice?: number } = {}) => request<HomeData>(`/api/mobile/home${q(p)}`, { auth: false }),
+  /** The Grandstand city nearest a position. */
+  nearestCity: (lat: number, lon: number) =>
+    request<{ city: City; km: number }>(`/api/mobile/nearest-city${q({ lat: lat.toFixed(3), lon: lon.toFixed(3) })}`, { auth: false }),
   search: (text: string, signal?: AbortSignal) => request<SearchResults>(`/api/mobile/search${q({ q: text })}`, { auth: false, signal }),
   movie: (slug: string, city: string) =>
     request<{ movie: MovieCard; showtimes: Showtime[] }>(`/api/mobile/movies/${encodeURIComponent(slug)}${q({ city })}`, { auth: false }),

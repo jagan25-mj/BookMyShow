@@ -14,6 +14,7 @@ export function SiteHeader() {
         <nav aria-label="Main" className="ml-4 hidden items-center gap-1 sm:flex">
           <NavLink href="/movies">Movies</NavLink>
           <NavLink href="/events">Sports &amp; live</NavLink>
+          <NavLink href="/venues">Venues</NavLink>
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <Link href="/search" aria-label="Search" className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/20 hover:border-white/60">
@@ -25,6 +26,7 @@ export function SiteHeader() {
       <nav aria-label="Main (mobile)" className="flex gap-1 border-t border-white/10 px-3 py-1.5 sm:hidden">
         <NavLink href="/movies">Movies</NavLink>
         <NavLink href="/events">Sports &amp; live</NavLink>
+        <NavLink href="/venues">Venues</NavLink>
       </nav>
     </header>
   );

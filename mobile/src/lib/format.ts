@@ -35,7 +35,8 @@ export const dateTimeLabel = (d: Date | string) => `${dayLabel(d)} · ${timeLabe
 /** yyyy-mm-dd in India, for grouping shows by day. */
 export const istDate = (d: Date | string) => ist(d).toISOString().slice(0, 10);
 
-export const runtime = (min: number) => `${Math.floor(min / 60)}h ${min % 60}m`;
+/** "2h 22m", or "Runtime TBA" when the length isn't published yet. */
+export const runtime = (min: number | null | undefined) => (min ? `${Math.floor(min / 60)}h ${min % 60}m` : "Runtime TBA");
 
 export const countdown = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 

@@ -23,6 +23,8 @@ Stack: Next.js 16 (App Router), Tailwind 4, Neon Postgres, Neon Auth (email and 
    DATABASE_URL_UNPOOLED=postgresql://…/neondb?sslmode=verify-full&channel_binding=require
    NEON_AUTH_BASE_URL=https://…neonauth…/neondb/auth
    NEON_AUTH_COOKIE_SECRET=<at least 32 random characters>
+   TMDB_API_KEY=<optional: your free TMDB key, for films now showing in India and their posters>
+   THESPORTSDB_KEY=<optional: a paid TheSportsDB key; the free key is used without it>
    ```
 
 3. Set up the database and fake data, then start the site:
@@ -40,6 +42,41 @@ Stack: Next.js 16 (App Router), Tailwind 4, Neon Postgres, Neon Auth (email and 
    ```
    node --env-file=.env.local scripts/make-admin.mjs you@example.com
    ```
+
+## Real places and live data
+
+Nothing here is scraped from another ticketing site. Each source is open or licensed:
+
+| What | Source | Refreshed | Key |
+|---|---|---|---|
+| Films now showing and coming soon in India, posters | [TMDB](https://www.themoviedb.org/) | every 6 hours | `TMDB_API_KEY` (free). Without it, a short list of real releases from Wikipedia, with generated posters |
+| Cinemas around each city | [OpenStreetMap](https://www.openstreetmap.org/) via the Overpass API | weekly per city | none |
+| Stadiums and their capacities | Wikipedia lists, kept in `lib/catalog/stadiums.ts` | with each release | none |
+| ISL, Indian Football League and IPL fixtures for the next 14 days | [TheSportsDB](https://www.thesportsdb.com/) | every 6 hours | free key built in; `THESPORTSDB_KEY` for a paid one |
+
+The cities (with coordinates) are in `lib/catalog/cities.ts`; the site picks the nearest one from
+the visitor's location. Data loads when people browse (`lib/live/refresh.ts`, after the response
+is sent), so a new city takes a minute to fill the first time. Admin → Live data shows when each
+source was last read and can read it again.
+
+What is approximate, and says so on the site:
+
+- **Hall layouts.** Real seat plans of cinema screens aren't published. Each screen gets the
+  nearest of six hall templates (`src/config/real/halls.ts`: lounge, small, medium, large,
+  large-format, and a single-screen theatre with a balcony), from the screen count and capacity
+  mapped in OpenStreetMap, or from the kind of cinema when they aren't mapped.
+- **Showtimes.** Cinemas don't publish schedules openly. Until a cinema adds its own (Organizer →
+  New event → Cinema showtimes), each screen gets a sample schedule of real films in release,
+  marked "sample". Real shows replace that day's sample shows.
+- **Stadium shapes.** Every catalog stadium's 3D bowl holds its published capacity (within 1%;
+  `scripts/tune-real-stadiums.ts` sizes them), but the stands are generic, not each ground's own.
+  A stadium's seat map is built in the database the first time an event is scheduled there.
+- **Fixtures.** Dates and kick-off times are TheSportsDB's and can change; ticket prices are
+  Grandstand's own.
+
+Seat inventory for a show or match is created when someone first opens its seat map
+(`ensure_event_inventory`), and past sample shows that sold nothing are removed, so the
+database stays small however many shows are listed.
 
 ## How booking stays correct
 

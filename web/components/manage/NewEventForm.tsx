@@ -46,7 +46,7 @@ export function NewEventForm({ orgs, stadiums }: { orgs: Array<{ id: string; nam
       </fieldset>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="publish" defaultChecked className="h-4 w-4" /> Put tickets on sale now</label>
       {state?.error && <p className="rounded-lg bg-bad/10 px-3 py-2 text-sm text-bad" role="alert">{state.error}</p>}
-      <button className="btn-primary w-full py-3" disabled={pending}>{pending ? "Creating… (opening every seat for sale)" : "Create event"}</button>
+      <button className="btn-primary w-full py-3" disabled={pending}>{pending ? "Creating… (building the seat map and opening every seat for sale)" : "Create event"}</button>
     </form>
   );
 }

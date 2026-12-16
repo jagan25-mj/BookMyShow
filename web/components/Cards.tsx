@@ -2,9 +2,18 @@ import Link from "next/link";
 import { dateTimeLabel, rupees } from "@/lib/format";
 import type { EventCard, MovieCard } from "@/lib/queries";
 
-/** Generated poster art: no film stills or logos, just the title on a colour field. */
-export function Poster({ movie, size = "md" }: { movie: Pick<MovieCard, "title" | "poster_hue" | "certificate" | "tagline">; size?: "md" | "lg" }) {
+/** The film's poster from TMDB when there is one; otherwise generated art: the title on a colour field. */
+export function Poster({ movie, size = "md" }: { movie: Pick<MovieCard, "title" | "poster_hue" | "certificate" | "tagline" | "poster_url">; size?: "md" | "lg" }) {
   const h = movie.poster_hue;
+  if (movie.poster_url) {
+    return (
+      <div className="relative aspect-[2/3] w-full overflow-hidden rounded-2xl bg-ink shadow-[0_10px_30px_-12px_rgba(15,20,36,.6)]">
+        {/* eslint-disable-next-line @next/next/no-img-element -- TMDB serves sized images; no optimiser needed */}
+        <img src={movie.poster_url} alt={`${movie.title} poster`} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+        <span className="absolute left-3 top-3 rounded-md bg-black/60 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white">{movie.certificate}</span>
+      </div>
+    );
+  }
   return (
     <div
       className={`relative flex aspect-[2/3] w-full flex-col justify-end overflow-hidden rounded-2xl p-4 text-white shadow-[0_10px_30px_-12px_rgba(15,20,36,.6)] ${size === "lg" ? "p-6" : ""}`}
@@ -39,11 +48,15 @@ export function MovieTile({ movie }: { movie: MovieCard }) {
   );
 }
 
-export function Hero({ hue, children }: { hue: number; children: React.ReactNode }) {
+export function Hero({ hue, image, children }: { hue: number; image?: string; children: React.ReactNode }) {
   return (
     <div
       className="relative overflow-hidden text-white"
-      style={{ background: `radial-gradient(80% 120% at 85% 10%, hsl(${hue} 85% 55% / .55), transparent 60%), linear-gradient(120deg, #0f1424 30%, hsl(${hue} 55% 22%))` }}
+      style={{
+        background: image
+          ? `linear-gradient(90deg, #0f1424 25%, rgb(15 20 36 / .82) 60%, rgb(15 20 36 / .55)), url("${image}") center / cover no-repeat, #0f1424`
+          : `radial-gradient(80% 120% at 85% 10%, hsl(${hue} 85% 55% / .55), transparent 60%), linear-gradient(120deg, #0f1424 30%, hsl(${hue} 55% 22%))`,
+      }}
     >
       <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.07]" style={{ backgroundImage: "repeating-linear-gradient(90deg, #fff 0 1px, transparent 1px 48px)" }} />
       <div className="relative mx-auto max-w-6xl px-5 py-12">{children}</div>
@@ -64,6 +77,7 @@ export function EventTile({ event }: { event: EventCard }) {
         <p className="font-display text-xl font-bold leading-tight">{event.title}</p>
       </div>
       <div className="space-y-1 p-4 text-sm">
+        {event.competition && <p className="text-xs font-semibold uppercase tracking-wide text-brand">{event.competition}</p>}
         <p className="font-medium">{dateTimeLabel(event.starts_at)}</p>
         <p className="text-muted">
           {event.venue_name}, {event.city}

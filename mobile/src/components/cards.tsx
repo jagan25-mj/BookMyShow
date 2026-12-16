@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Link } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -6,9 +7,19 @@ import { C, R, S, hsl } from '@/lib/theme';
 import type { EventCard, MovieCard } from '@/lib/types';
 import { T } from './ui';
 
-/** Generated poster art, like the website's: no stills or logos, just the title on a colour field. */
-export function Poster({ movie, width, large }: { movie: Pick<MovieCard, 'title' | 'poster_hue' | 'certificate' | 'tagline'>; width: number; large?: boolean }) {
+/** The film's TMDB poster, or generated art (the title on a colour field) when there is none. */
+export function Poster({ movie, width, large }: { movie: Pick<MovieCard, 'title' | 'poster_hue' | 'certificate' | 'tagline' | 'poster_url'>; width: number; large?: boolean }) {
   const h = movie.poster_hue;
+  if (movie.poster_url) {
+    return (
+      <View style={[styles.poster, { width, height: width * 1.5, backgroundColor: C.ink }]} accessibilityRole="image" accessibilityLabel={`${movie.title} poster`}>
+        <Image source={{ uri: movie.poster_url }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
+        <View style={styles.cert}>
+          <T variant="small" style={{ color: C.white, fontWeight: '800', fontSize: 11 }}>{movie.certificate}</T>
+        </View>
+      </View>
+    );
+  }
   return (
     <LinearGradient
       colors={[hsl(h, 70, 34), hsl((h + 40) % 360, 60, 12)]}
@@ -52,7 +63,7 @@ export function EventRow({ event }: { event: EventCard }) {
     <Link href={{ pathname: '/event/[id]', params: { id: event.id } }} asChild>
       <Pressable style={({ pressed }) => [styles.row, pressed && { opacity: 0.9 }]} accessibilityRole="link" testID="event-row">
         <LinearGradient colors={[C.ink, hsl(h, 55, 26)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.band}>
-          <T variant="eyebrow" style={{ color: 'rgba(255,255,255,.75)' }}>{event.category}</T>
+          <T variant="eyebrow" style={{ color: 'rgba(255,255,255,.75)' }}>{event.competition ?? event.category}</T>
           <T style={{ color: C.white, fontWeight: '800', fontSize: 19, marginTop: 4 }} numberOfLines={2}>{event.title}</T>
         </LinearGradient>
         <View style={{ padding: S.md, gap: 2 }}>

@@ -6,6 +6,7 @@ import { cricketGround } from './sports/cricket.ts';
 import { cinemaHall } from './sports/cinema.ts';
 import { f1Grandstand } from './sports/f1.ts';
 import { stJamesPark } from './venues/stJamesPark.ts';
+import { HALLS, realStadiumConfigs } from './real/index.ts';
 
 /** Configs the data plugin can build, chosen with STADIUM_CONFIG=<name>. Add real venues here. */
 export const stadiumConfigs: Record<string, StadiumConfig> = {
@@ -16,4 +17,7 @@ export const stadiumConfigs: Record<string, StadiumConfig> = {
   basketball: basketballArena,
   f1: f1Grandstand,
   cinema: cinemaHall,
+  // Cinema hall templates for real screens, and real stadiums sized to their published capacity.
+  ...HALLS,
+  ...realStadiumConfigs,
 };

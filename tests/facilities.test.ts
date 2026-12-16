@@ -20,7 +20,8 @@ describe.each(Object.keys(stadiumConfigs))('facilities at %s', (name) => {
     // Gates are in the outer wall: no seat is right next to one.
     const seats = data.sections.flatMap((s) => s.rows.flatMap((r) => r.seats));
     for (const g of list.filter((f) => f.kind === 'gate')) {
-      const closest = Math.min(...seats.map((t) => Math.hypot(t[1] - g.x, t[3] - g.z)));
+      // reduce, not Math.min(...): the biggest real stadium has 132,000 seats, too many arguments for a call.
+      const closest = seats.reduce((m, t) => Math.min(m, Math.hypot(t[1] - g.x, t[3] - g.z)), Infinity);
       expect(closest).toBeGreaterThan(1);
     }
     for (const p of list.filter((f) => f.kind === 'parking')) expect(p.size![0] * p.size![1]).toBeGreaterThan(1000);

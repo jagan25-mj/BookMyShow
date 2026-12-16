@@ -32,7 +32,7 @@ export default async function MoviePage({ params, searchParams }: { params: Prom
 
   return (
     <>
-      <Hero hue={m.poster_hue}>
+      <Hero hue={m.poster_hue} image={m.backdrop_url ?? undefined}>
         <div className="grid items-center gap-8 md:grid-cols-[260px_1fr]">
           <div className="mx-auto w-52 md:w-full">
             <Poster movie={m} size="lg" />
@@ -55,6 +55,8 @@ export default async function MoviePage({ params, searchParams }: { params: Prom
               {runtime(m.runtime_min)} · {m.genres.join(", ")} · {m.certificate} · Released {dayLabel(m.release_date)}
             </p>
             {m.synopsis && <p className="mt-4 max-w-2xl text-white/80">{m.synopsis}</p>}
+            {m.source === "tmdb" && <p className="mt-4 text-xs text-white/50">Film details and images: TMDB.</p>}
+            {m.source === "wikipedia" && <p className="mt-4 text-xs text-white/50">Film details: Wikipedia&apos;s 2026 release lists.</p>}
           </div>
         </div>
       </Hero>
@@ -76,7 +78,7 @@ export default async function MoviePage({ params, searchParams }: { params: Prom
             <div className="mt-6 space-y-4">
               {[...byVenue].map(([venue, list]) => (
                 <div key={venue} className="rounded-2xl border border-line bg-card p-5" data-testid="venue-shows">
-                  <p className="font-semibold">{venue}</p>
+                  <Link href={`/venues/${list[0].venue_slug}`} className="font-semibold hover:text-brand">{venue}</Link>
                   <p className="text-sm text-muted">{list[0].address}</p>
                   <div className="mt-4 flex flex-wrap gap-3">
                     {list.map((s) => {
@@ -87,6 +89,7 @@ export default async function MoviePage({ params, searchParams }: { params: Prom
                           <span className="block text-sm font-semibold">{timeLabel(s.starts_at)}</span>
                           <span className="block text-[11px] text-muted">{s.format} · {s.language}</span>
                           <span className="block text-[11px] text-muted">from {rupees(s.min_price)}</span>
+                          {s.source === "sample" && <span className="block text-[10px] uppercase tracking-wide text-muted">sample</span>}
                         </Link>
                       );
                     })}
@@ -95,6 +98,11 @@ export default async function MoviePage({ params, searchParams }: { params: Prom
               ))}
             </div>
             <p className="mt-4 text-xs text-muted">Green: plenty of seats. Amber: filling fast. Each show opens the 3D seat map.</p>
+            {today.some((s) => s.source === "sample") && (
+              <p className="mt-2 max-w-3xl text-xs text-muted">
+                The cinemas are real (from OpenStreetMap). Showtimes marked &ldquo;sample&rdquo; are a typical schedule until the cinema adds its own on Grandstand, and hall layouts are typical for each screen&apos;s size.
+              </p>
+            )}
           </>
         )}
       </section>
