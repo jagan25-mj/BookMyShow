@@ -1,4 +1,4 @@
-import { eventById, seatMap } from "@/lib/queries";
+import { eventById, seatMap, stadiumUrl } from "@/lib/queries";
 import { isUuid } from "@/lib/api";
 
 /**
@@ -19,7 +19,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!event || !map) return new Response("Not found", { status: 404, headers: { "content-type": "text/plain" } });
   const isMovie = !!event.movie_id;
   const config = {
-    stadiumUrl: `/engine/data/venues/${map.engine_venue}/stadium.json`,
+    stadiumUrl: stadiumUrl(map),
     categories: event.prices.map((p) => ({ id: p.price_category, label: p.label, price: p.price_paise / 100 })),
     sectionCategory: map.section_category,
     maxSelect: event.max_per_order,

@@ -5,9 +5,10 @@ import { createSeatMap } from "./seatmaps";
 import { fresh, runOnce } from "./sync-state";
 
 /**
- * Showtimes. Cinemas don't publish their schedules openly, so until a cinema adds its own on
- * Grandstand, each real screen gets a sample schedule of real films now in release: these shows
- * are marked `source = 'sample'` and the site labels them as sample showtimes.
+ * Showtimes. Cinemas don't publish their schedules openly, so until a cinema runs its own shows
+ * on Grandstand (a partner cinema, venues.partner_organizer_id), each real screen gets a sample
+ * schedule of real films now in release: these shows are marked `source = 'sample'` and the site
+ * labels them as sample showtimes. Partner cinemas get none.
  */
 const DAYS = 3;
 const MULTIPLEX_SLOTS = ["10:00", "13:15", "16:30", "19:45", "22:45"];
@@ -16,7 +17,7 @@ const SINGLE_SLOTS = ["11:00", "14:30", "18:00", "21:30"];
 const LAYOUT_NOTE = "Real cinema; this hall's seat plan isn't published, so the layout is a typical one for its size.";
 
 async function ensureScreens(v: { id: string; name: string; brand: string | null; screens: number; capacity: number | null }) {
-  const have = (await sql`select id, name, engine_venue from stadiums where venue_id = ${v.id} order by name`) as Array<{ id: string; name: string; engine_venue: string }>;
+  const have = (await sql`select id, name, engine_venue from stadiums where venue_id = ${v.id} and retired_at is null order by name`) as Array<{ id: string; name: string; engine_venue: string }>;
   const plan = screenPlan(v);
   const out: Array<{ id: string; template: string; index: number }> = [];
   for (const [i, p] of plan.entries()) {
@@ -68,7 +69,7 @@ export async function syncShows(slug: string, force = false): Promise<void> {
       on conflict (slug) do update set name = excluded.name returning id`)[0].id as string;
     const venues = (await sql`
       select id, name, slug, brand, screens, capacity from venues
-       where city_slug = ${slug} and kind = 'cinema' and source = 'osm' and not is_demo
+       where city_slug = ${slug} and kind = 'cinema' and source = 'osm' and not is_demo and partner_organizer_id is null
        order by name`) as Array<{ id: string; name: string; slug: string; brand: string | null; screens: number; capacity: number | null }>;
     // Nothing to schedule yet: record a failure so it is tried again soon, not in 12 hours.
     if (!venues.length) throw new Error("no cinemas loaded for this city yet");

@@ -32,6 +32,7 @@ export default async function Organizer({ searchParams }: { searchParams: Promis
         </div>
         <div className="flex gap-2">
           <Link href="/organizer/check-in" className="btn-ghost">Scan tickets</Link>
+          <Link href="/organizer/cinemas" className="btn-ghost">Your cinemas</Link>
           {!!orgs.length && <Link href="/organizer/new" className="btn-primary">New event</Link>}
         </div>
       </div>

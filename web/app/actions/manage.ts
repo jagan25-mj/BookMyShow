@@ -329,8 +329,12 @@ export async function createShows(_prev: FormState, form: FormData): Promise<For
   const d = parsed.data;
   if (!(await organizersFor(user)).some((o) => o.id === d.organizerId)) return { error: "You can't add shows for that organizer." };
   const film = (await sql`select id, slug, title, runtime_min, certificate, poster_hue from movies where id = ${d.movieId}`)[0];
-  const screen = (await sql`select s.id, v.id as venue_id, v.slug as venue_slug from stadiums s join venues v on v.id = s.venue_id where s.id = ${d.screenId} and s.sport = 'cinema'`)[0];
+  const screen = (await sql`
+    select s.id, v.id as venue_id, v.slug as venue_slug, v.partner_organizer_id from stadiums s join venues v on v.id = s.venue_id
+     where s.id = ${d.screenId} and s.sport = 'cinema' and s.retired_at is null`)[0];
   if (!film || !screen) return { error: "Pick a screen and a film." };
+  // A cinema that runs its own shows on Grandstand takes shows from its own organizer only.
+  if (screen.partner_organizer_id && screen.partner_organizer_id !== d.organizerId) return { error: "That cinema runs its own shows on Grandstand: only its organizer adds them." };
   const day0 = new Date(`${d.date}T00:00:00+05:30`).getTime();
   const day1 = day0 + 86_400_000;
   await sql`delete from events e where e.stadium_id = ${d.screenId} and e.source = 'sample'
