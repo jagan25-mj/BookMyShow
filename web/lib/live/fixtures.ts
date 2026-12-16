@@ -30,15 +30,31 @@ export async function syncFixtures(force = false): Promise<void> {
   await runOnce("fixtures", async () => {
     const key = (process.env.THESPORTSDB_KEY ?? "").trim() || "123";
     const found: Array<TsdbEvent & { category: "football" | "cricket" }> = [];
-    for (const league of LEAGUES) {
+    // The free key is rate-limited (it answered 429 at one request every 2 s from Render), so go
+    // slowly, wait a minute when told to, and keep what was read if it still refuses.
+    const gap = key === "123" ? 7_000 : 600;
+    const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
+    let refused = 0;
+    read: for (const league of LEAGUES) {
       for (let d = 0; d < DAYS; d++) {
         const url = `https://www.thesportsdb.com/api/v1/json/${encodeURIComponent(key)}/eventsday.php?d=${istDay(d)}&l=${league.id}`;
-        const r = await fetchJson<{ events: TsdbEvent[] | null }>(url, { timeoutMs: 15_000 });
-        for (const e of r.events ?? []) found.push({ ...e, category: league.category });
-        // The free key allows about 30 requests a minute.
-        if (key === "123") await new Promise((res) => setTimeout(res, 2100));
+        for (let attempt = 0; ; attempt++) {
+          try {
+            const r = await fetchJson<{ events: TsdbEvent[] | null }>(url, { timeoutMs: 15_000 });
+            for (const e of r.events ?? []) found.push({ ...e, category: league.category });
+            break;
+          } catch (err) {
+            if (!String(err).includes("429") || attempt >= 1) {
+              if (++refused >= 3) break read;
+              break;
+            }
+            await sleep(65_000);
+          }
+        }
+        await sleep(gap);
       }
     }
+    if (!found.length && refused) throw new Error("TheSportsDB refused every request (rate limit); trying again later");
     const org = (await sql`
       insert into organizers (name, slug, contact_email) values ('Grandstand Live', 'grandstand-live', 'events@grandstand.example')
       on conflict (slug) do update set name = excluded.name returning id`)[0].id as string;
@@ -75,6 +91,6 @@ export async function syncFixtures(force = false): Promise<void> {
       }
       listed++;
     }
-    return `${found.length} fixtures read, ${listed} new listed${skipped.size ? `; grounds not in the catalog: ${[...skipped].slice(0, 8).join(", ")}` : ""}`;
+    return `${found.length} fixtures read${refused ? ` (${refused} days skipped: rate limit)` : ""}, ${listed} new listed${skipped.size ? `; grounds not in the catalog: ${[...skipped].slice(0, 8).join(", ")}` : ""}`;
   });
 }
