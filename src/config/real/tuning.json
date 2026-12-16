@@ -1,0 +1,305 @@
+{
+ "narendra-modi-stadium": {
+  "rows": [
+   38,
+   21,
+   36
+  ],
+  "seatSpacing": 0.5073,
+  "seats": 132020
+ },
+ "eden-gardens": {
+  "rows": [
+   31,
+   26
+  ],
+  "seatSpacing": 0.5011,
+  "seats": 68004
+ },
+ "shaheed-veer-narayan-singh-stadium": {
+  "rows": [
+   30,
+   25
+  ],
+  "seatSpacing": 0.5014,
+  "seats": 64996
+ },
+ "greenfield-stadium": {
+  "rows": [
+   24,
+   20
+  ],
+  "seatSpacing": 0.5111,
+  "seats": 50156
+ },
+ "ekana-cricket-stadium": {
+  "rows": [
+   24,
+   20
+  ],
+  "seatSpacing": 0.5111,
+  "seats": 50156
+ },
+ "jsca-stadium": {
+  "rows": [
+   24,
+   20
+  ],
+  "seatSpacing": 0.5111,
+  "seats": 50156
+ },
+ "brabourne-stadium": {
+  "rows": [
+   24,
+   20
+  ],
+  "seatSpacing": 0.5111,
+  "seats": 50156
+ },
+ "scindia-cricket-stadium": {
+  "rows": [
+   24,
+   20
+  ],
+  "seatSpacing": 0.5111,
+  "seats": 50156
+ },
+ "aca-stadium-guwahati": {
+  "rows": [
+   23,
+   18
+  ],
+  "seatSpacing": 0.5111,
+  "seats": 46074
+ },
+ "dy-patil-stadium": {
+  "rows": [
+   22,
+   18
+  ],
+  "seatSpacing": 0.5052,
+  "seats": 45280
+ },
+ "vca-stadium-jamtha": {
+  "rows": [
+   22,
+   18
+  ],
+  "seatSpacing": 0.5056,
+  "seats": 44960
+ },
+ "barabati-stadium": {
+  "rows": [
+   22,
+   18
+  ],
+  "seatSpacing": 0.5056,
+  "seats": 44960
+ },
+ "mca-stadium-pune": {
+  "rows": [
+   21,
+   17
+  ],
+  "seatSpacing": 0.505,
+  "seats": 42700
+ },
+ "mullanpur-stadium": {
+  "rows": [
+   19,
+   16
+  ],
+  "seatSpacing": 0.5129,
+  "seats": 38010
+ },
+ "bca-stadium-kotambi": {
+  "rows": [
+   20,
+   16
+  ],
+  "seatSpacing": 0.5053,
+  "seats": 40000
+ },
+ "m-chinnaswamy-stadium": {
+  "rows": [
+   20,
+   16
+  ],
+  "seatSpacing": 0.5053,
+  "seats": 40000
+ },
+ "rajiv-gandhi-cricket-stadium": {
+  "rows": [
+   20,
+   16
+  ],
+  "seatSpacing": 0.5121,
+  "seats": 39196
+ },
+ "ma-chidambaram-stadium": {
+  "rows": [
+   19,
+   16
+  ],
+  "seatSpacing": 0.5111,
+  "seats": 38430
+ },
+ "arun-jaitley-stadium": {
+  "rows": [
+   18,
+   14
+  ],
+  "seatSpacing": 0.5029,
+  "seats": 35180
+ },
+ "wankhede-stadium": {
+  "rows": [
+   17,
+   14
+  ],
+  "seatSpacing": 0.5122,
+  "seats": 33106
+ },
+ "green-park-stadium": {
+  "rows": [
+   17,
+   14
+  ],
+  "seatSpacing": 0.5308,
+  "seats": 31852
+ },
+ "holkar-stadium": {
+  "rows": [
+   15,
+   13
+  ],
+  "seatSpacing": 0.5056,
+  "seats": 29892
+ },
+ "pca-is-bindra-stadium": {
+  "rows": [
+   15,
+   12
+  ],
+  "seatSpacing": 0.52,
+  "seats": 28002
+ },
+ "niranjan-shah-stadium": {
+  "rows": [
+   15,
+   12
+  ],
+  "seatSpacing": 0.52,
+  "seats": 28002
+ },
+ "aca-vdca-stadium": {
+  "rows": [
+   14,
+   12
+  ],
+  "seatSpacing": 0.5057,
+  "seats": 27484
+ },
+ "dehradun-cricket-stadium": {
+  "rows": [
+   13,
+   11
+  ],
+  "seatSpacing": 0.5111,
+  "seats": 25036
+ },
+ "sawai-mansingh-stadium": {
+  "rows": [
+   13,
+   10
+  ],
+  "seatSpacing": 0.5269,
+  "seats": 23198
+ },
+ "hpca-stadium": {
+  "rows": [
+   12,
+   10
+  ],
+  "seatSpacing": 0.5055,
+  "seats": 22980
+ },
+ "salt-lake-stadium": {
+  "rows": [
+   29,
+   16,
+   27
+  ],
+  "seatSpacing": 0.5111,
+  "seats": 84990
+ },
+ "jln-stadium-delhi": {
+  "rows": [
+   30,
+   25
+  ],
+  "seatSpacing": 0.5016,
+  "seats": 60262
+ },
+ "jln-stadium-kochi": {
+  "rows": [
+   22,
+   18
+  ],
+  "seatSpacing": 0.5161,
+  "seats": 41010
+ },
+ "jln-stadium-chennai": {
+  "rows": [
+   21,
+   18
+  ],
+  "seatSpacing": 0.5118,
+  "seats": 40002
+ },
+ "jrd-tata-sports-complex": {
+  "rows": [
+   21,
+   18
+  ],
+  "seatSpacing": 0.5118,
+  "seats": 40002
+ },
+ "sree-kanteerava-stadium": {
+  "rows": [
+   15,
+   12
+  ],
+  "seatSpacing": 0.5187,
+  "seats": 25712
+ },
+ "indira-gandhi-athletic-stadium": {
+  "rows": [
+   13,
+   10
+  ],
+  "seatSpacing": 0.5187,
+  "seats": 21428
+ },
+ "fatorda-stadium": {
+  "rows": [
+   24
+  ],
+  "seatSpacing": 0.5046,
+  "seats": 18988
+ },
+ "gmc-balayogi-stadium": {
+  "rows": [
+   20
+  ],
+  "seatSpacing": 0.5187,
+  "seats": 17992
+ },
+ "kalinga-stadium": {
+  "rows": [
+   17
+  ],
+  "seatSpacing": 0.5283,
+  "seats": 15008
+ }
+}

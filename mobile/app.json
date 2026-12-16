@@ -37,6 +37,12 @@
       "expo-router",
       "expo-secure-store",
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Grandstand uses your location once, to show cinemas and matches in the nearest city."
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#0f1424",

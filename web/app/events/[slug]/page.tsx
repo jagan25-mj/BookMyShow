@@ -57,10 +57,17 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
         <section>
           <h2 className="font-display text-2xl font-bold">About</h2>
           <p className="mt-3 max-w-2xl text-muted">{e.description ?? "Details to follow."}</p>
+          {e.source === "fixture" && (
+            <p className="mt-4 max-w-2xl rounded-xl bg-brand-soft px-4 py-3 text-sm">
+              A real {e.competition ?? "league"} fixture. The date and kick-off come from TheSportsDB and can change; ticket prices are Grandstand&apos;s.
+            </p>
+          )}
+          {e.is_approximate && e.layout_note && <p className="mt-3 max-w-2xl text-xs text-muted">Seat map: {e.layout_note}</p>}
           <ul className="mt-6 space-y-2 text-sm">
             <li><b>Duration:</b> about {Math.round(e.duration_min / 30) / 2} hours</li>
             {e.age_limit && <li><b>Age:</b> {e.age_limit}+</li>}
-            <li><b>Venue:</b> {e.stadium_name}{e.address ? `, ${e.address}` : ""}</li>
+            <li><b>Venue:</b> <Link className="text-brand hover:underline" href={`/venues/${e.venue_slug}`}>{e.venue_name}</Link>{e.address ? `, ${e.address}` : ""}</li>
+            {e.capacity_published && <li><b>Capacity:</b> {e.capacity_published.toLocaleString("en-IN")} seats (published figure); the 3D map has {e.seat_count.toLocaleString("en-IN")}</li>}
             <li><b>Up to</b> {e.max_per_order} tickets per booking</li>
           </ul>
         </section>

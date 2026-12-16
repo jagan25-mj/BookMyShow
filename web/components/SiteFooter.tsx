@@ -11,7 +11,7 @@ export function SiteFooter() {
           <p className="mt-2 max-w-sm">See your seat before you book it. Movies, sports and live events with a 3D view from every seat.</p>
           {!paymentsEnabled() && (
             <p className="mt-4 max-w-sm rounded-lg bg-white/5 px-3 py-2 text-xs text-white/60">
-              Preview edition: events are samples and no payment is taken.
+              Preview edition: no payment is taken.
             </p>
           )}
         </div>
@@ -20,6 +20,7 @@ export function SiteFooter() {
           <ul className="mt-3 space-y-2">
             <li><Link className="hover:text-white" href="/movies">Movies</Link></li>
             <li><Link className="hover:text-white" href="/events">Sports &amp; live</Link></li>
+            <li><Link className="hover:text-white" href="/venues">Cinemas &amp; stadiums</Link></li>
             <li><Link className="hover:text-white" href="/bookings">My bookings</Link></li>
             <li><Link className="font-semibold text-flare hover:text-white" href="/app">Get the app</Link></li>
           </ul>
@@ -35,7 +36,14 @@ export function SiteFooter() {
         </nav>
       </div>
       <div className="border-t border-white/10">
-        <p className="mx-auto max-w-6xl px-5 py-5 text-xs text-white/50">© {year} {SITE.company}. All rights reserved.</p>
+        <div className="mx-auto max-w-6xl space-y-2 px-5 py-5 text-xs text-white/50">
+          <p>
+            Film data and posters from <a className="underline hover:text-white" href="https://www.themoviedb.org" rel="noopener">TMDB</a>; this product uses the TMDB API but is not endorsed or certified by TMDB.
+            Cinema locations © <a className="underline hover:text-white" href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap contributors</a>.
+            Stadium capacities from Wikipedia (CC BY-SA). Fixtures from <a className="underline hover:text-white" href="https://www.thesportsdb.com" rel="noopener">TheSportsDB</a>.
+          </p>
+          <p>© {year} {SITE.company}. All rights reserved.</p>
+        </div>
       </div>
     </footer>
   );

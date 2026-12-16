@@ -57,6 +57,7 @@ export async function holdSeatsFor(user: User, eventId: unknown, seats: unknown)
   if (!parsed.success) return fail("BAD_SEAT_COUNT");
   if (!(await hit(`hold:${user.id}`, 30, 10 * 60_000))) return fail("RATE_LIMITED");
   try {
+    await sql`select ensure_event_inventory(${parsed.data.eventId}::uuid)`;
     const rows = await sql`select * from hold_seats(${user.id}::uuid, ${parsed.data.eventId}::uuid, ${parsed.data.seats}::int[])`;
     forget(`seats:${parsed.data.eventId}`);
     return { ok: true, holdId: rows[0].hold_id, expiresAt: new Date(rows[0].expires_at).toISOString() };

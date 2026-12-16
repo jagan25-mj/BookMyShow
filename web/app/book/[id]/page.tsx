@@ -27,6 +27,7 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
         </div>
         {!paymentsEnabled() && <p className="rounded-full bg-flare/20 px-3 py-1 text-xs font-semibold text-ink">Preview: no payment is taken</p>}
       </div>
+      {event.is_approximate && event.layout_note && <p className="mb-2 px-1 text-xs text-muted" data-testid="layout-note">{event.layout_note}</p>}
       <BookingClient
         eventId={event.id}
         stadiumUrl={`/engine/data/venues/${map.engine_venue}/stadium.json`}

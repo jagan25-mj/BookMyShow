@@ -45,6 +45,7 @@ export default function Movie() {
         </View>
       </View>
       {m.synopsis ? <T style={{ paddingHorizontal: S.lg, color: C.ink }}>{m.synopsis}</T> : m.tagline ? <T style={{ paddingHorizontal: S.lg }}>{m.tagline}</T> : null}
+      {m.source === 'tmdb' && <T variant="small" style={{ paddingHorizontal: S.lg, marginTop: S.sm, color: C.muted }}>Film details and poster: TMDB.</T>}
 
       <T variant="heading" style={{ paddingHorizontal: S.lg, marginTop: S.xl, marginBottom: S.md }}>Shows in {city.name}</T>
       {!days.length ? (
@@ -75,12 +76,18 @@ export default function Movie() {
                         <T style={{ fontWeight: '700', color: full ? C.muted : C.ok }}>{timeLabel(s.starts_at)}</T>
                         <T variant="small" style={{ fontSize: 11 }}>{[s.format, s.language].filter(Boolean).join(' · ')}</T>
                         {s.min_price != null && <T variant="small" style={{ fontSize: 11 }}>{full ? 'Sold out' : `from ${rupees(s.min_price)}`}</T>}
+                        {s.source === 'sample' && <T variant="small" style={{ fontSize: 10, color: C.muted }}>SAMPLE</T>}
                       </Pressable>
                     );
                   })}
                 </View>
               </View>
             ))}
+            {venues.some(([, list]) => list.some((s) => s.source === 'sample')) && (
+              <T variant="small" style={{ color: C.muted }}>
+                These cinemas are real (OpenStreetMap). Shows marked sample are a typical schedule until the cinema adds its own, and hall layouts are typical for each screen's size.
+              </T>
+            )}
           </View>
         </>
       )}

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { signOutAction } from "@/app/actions/auth";
+import { LocateMe } from "./LocateMe";
 
 interface Me {
   user: { name: string; email: string; role: "customer" | "organizer" | "admin" } | null;
@@ -36,7 +37,10 @@ export function HeaderClient() {
           <span className="sr-only">City: </span>
           {city.name} <span aria-hidden>▾</span>
         </summary>
-        <ul className="absolute right-0 mt-2 w-48 overflow-hidden rounded-xl border border-line bg-card py-1 text-ink shadow-xl">
+        <ul className="absolute right-0 mt-2 max-h-[70vh] w-56 overflow-y-auto rounded-xl border border-line bg-card py-1 text-ink shadow-xl">
+          <li className="border-b border-line px-4 py-2 text-sm text-brand">
+            <LocateMe label="Use my location" />
+          </li>
           {me.cities.map((c) => (
             <li key={c.slug}>
               <a href={`/city/${c.slug}?back=${encodeURIComponent(path)}`} className={`block px-4 py-2 text-sm hover:bg-brand-soft ${c.slug === city.slug ? "font-semibold text-brand" : ""}`}>

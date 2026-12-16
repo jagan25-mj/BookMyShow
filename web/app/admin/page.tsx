@@ -1,6 +1,8 @@
 import { AdminBookingCancel, PromoForm, PromoToggle, RefundRetry, RoleEditor, RollForward } from "@/components/manage/AdminControls";
+import { DataSources } from "@/components/manage/DataSources";
 import { sql } from "@/lib/db";
 import { dateTimeLabel, rupees } from "@/lib/format";
+import { currentCity } from "@/lib/queries";
 import { requireRole } from "@/lib/session";
 
 export const metadata = { title: "Admin" };
@@ -22,7 +24,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
            (select count(*) from events where status = 'on_sale' and starts_at > now())::int as on_sale,
            (select coalesce(sum(amount_paise), 0) from payments where status in ('captured', 'refunded', 'refund_pending'))::bigint as collected,
            (select coalesce(sum(amount_paise), 0) from refunds)::bigint as refunded,
-           (select count(*) from events e where e.starts_at < now() and e.status in ('on_sale', 'sold_out')
+           (select count(*) from events e where e.starts_at < now() and e.status in ('on_sale', 'sold_out') and e.source = 'organizer'
                and not exists (select 1 from bookings b where b.event_id = e.id))::int as stale`;
   const promos = (await sql`
     select p.code, p.title, p.percent_off, p.flat_off_paise::int, p.ends_at, p.is_active,
@@ -53,6 +55,8 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       </div>
 
       <RollForward past={stats.stale} />
+
+      <DataSources city={await currentCity()} />
 
       <section className="mt-10" aria-labelledby="users">
         <div className="flex flex-wrap items-end justify-between gap-3">

@@ -30,6 +30,11 @@ export default function Event() {
 
         <View style={{ padding: S.lg, gap: S.md }}>
           {e.description ? <T>{e.description}</T> : null}
+          {e.source === 'fixture' ? (
+            <T variant="small" style={{ color: C.muted }}>A real {e.competition ?? 'league'} fixture: date and kick-off from TheSportsDB and can change. Ticket prices are Grandstand's.</T>
+          ) : null}
+          {e.capacity_published ? <T variant="small">Capacity {e.capacity_published.toLocaleString('en-IN')} seats (published figure).</T> : null}
+          {e.is_approximate && e.layout_note ? <T variant="small" style={{ color: C.muted }}>Seat map: {e.layout_note}</T> : null}
           <Card style={{ gap: 6 }}>
             <T variant="heading">Details</T>
             <T variant="small">Duration: {runtime(e.duration_min)}</T>

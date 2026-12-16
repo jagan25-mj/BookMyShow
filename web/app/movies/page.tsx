@@ -1,17 +1,19 @@
 import Link from "next/link";
 import { MovieTile } from "@/components/Cards";
+import { cityLoading, refreshSoon } from "@/lib/live/refresh";
 import { currentCity, moviesNowShowing } from "@/lib/queries";
 
 export const metadata = { title: "Movies" };
 
-const LANGUAGES = ["Hindi", "English", "Tamil", "Telugu", "Kannada", "Malayalam"];
-const GENRES = ["Drama", "Thriller", "Sports", "Sci-Fi", "Comedy", "Romance", "Horror"];
+const LANGUAGES = ["Hindi", "English", "Telugu", "Tamil", "Kannada", "Malayalam", "Marathi", "Bengali"];
+const GENRES = ["Action", "Drama", "Thriller", "Comedy", "Romance", "Family", "Horror", "Sci-Fi", "Animation", "Crime", "Fantasy"];
 
 export default async function Movies({ searchParams }: { searchParams: Promise<{ language?: string; genre?: string }> }) {
   const sp = await searchParams;
   const language = LANGUAGES.includes(sp.language ?? "") ? sp.language : undefined;
   const genre = GENRES.includes(sp.genre ?? "") ? sp.genre : undefined;
   const city = await currentCity();
+  refreshSoon(city.slug);
   const movies = await moviesNowShowing(city.slug, { language, genre });
   const link = (k: "language" | "genre", v?: string) => {
     const p = new URLSearchParams();
@@ -35,6 +37,7 @@ export default async function Movies({ searchParams }: { searchParams: Promise<{
     <div className="mx-auto max-w-6xl px-5 py-10">
       <p className="eyebrow">{city.name}</p>
       <h1 className="mt-1 font-display text-4xl font-extrabold tracking-tight">Movies</h1>
+      <p className="mt-2 max-w-2xl text-sm text-muted">Films now in release in India, at real cinemas in {city.name}.</p>
       <div className="mt-6 space-y-3">
         <Filter k="language" values={LANGUAGES} current={language} />
         <Filter k="genre" values={GENRES} current={genre} />
@@ -44,7 +47,11 @@ export default async function Movies({ searchParams }: { searchParams: Promise<{
           {movies.map((m) => <MovieTile key={m.id} movie={m} />)}
         </div>
       ) : (
-        <p className="mt-10 rounded-2xl border border-dashed border-line p-10 text-center text-muted">No films match in {city.name}. Clear a filter or pick another city.</p>
+        <p className="mt-10 rounded-2xl border border-dashed border-line p-10 text-center text-muted">
+          {cityLoading(city.slug) && !language && !genre
+            ? `Finding cinemas and showtimes in ${city.name}. Refresh in a minute.`
+            : `No films match in ${city.name}. Clear a filter or pick another city.`}
+        </p>
       )}
     </div>
   );

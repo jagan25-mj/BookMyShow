@@ -14,4 +14,5 @@ export const timeLabel = (d: Date | string) =>
 export const dateTimeLabel = (d: Date | string) => `${dayLabel(d)} · ${timeLabel(d)}`;
 /** yyyy-mm-dd of a moment in India, for grouping shows by day. */
 export const istDate = (d: Date | string) => new Date(d).toLocaleDateString("en-CA", { timeZone: TZ });
-export const runtime = (min: number) => `${Math.floor(min / 60)}h ${min % 60}m`;
+/** "2h 22m", or "Runtime TBA" for a new release whose length isn't published yet. */
+export const runtime = (min: number | null | undefined) => (min ? `${Math.floor(min / 60)}h ${min % 60}m` : "Runtime TBA");
