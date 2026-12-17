@@ -40,7 +40,7 @@ export default async function Cinema({ params }: { params: Promise<{ id: string 
             <summary className="flex cursor-pointer flex-wrap items-baseline justify-between gap-2">
               <span className="font-semibold">{s.name}</span>
               <span className="text-sm text-muted">
-                {s.seat_count} seats · {s.layout ? "your layout" : "typical layout for its size, not yet drawn"} · {s.future_shows} upcoming show{s.future_shows === 1 ? "" : "s"}
+                {s.seat_count} seats · {s.is_approximate ? "typical layout for its size, not yet drawn" : "your layout"} · {s.future_shows} upcoming show{s.future_shows === 1 ? "" : "s"}
               </span>
             </summary>
             <div className="mt-5">

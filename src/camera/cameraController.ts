@@ -57,6 +57,34 @@ function bezier(a: THREE.Vector3, c: THREE.Vector3, b: THREE.Vector3, clamped: b
 export type CameraMode = 'orbit' | 'seat';
 
 /**
+ * A cinema's overview: from above and behind the back row, looking down the rows to the screen,
+ * the way the seat plan on a booking page is drawn (screen at the far end, row A nearest it).
+ * Far enough back that the hall's whole width, screen included, fits the view at this aspect.
+ */
+export function cinemaOverview(stadium: Pick<Stadium, 'sections' | 'data'>, aspect = 16 / 9, fov = ORBIT_FOV): { pos: THREE.Vector3; target: THREE.Vector3 } {
+  let back = -Infinity;
+  let top = 0;
+  let half = 0;
+  for (const s of stadium.sections)
+    for (const r of s.rows)
+      for (const seat of r.seats) {
+        back = Math.max(back, seat[3]);
+        top = Math.max(top, seat[2]);
+        half = Math.max(half, Math.abs(seat[1]));
+      }
+  const screen = -stadium.data.pitch.width / 2;
+  const depth = back - screen;
+  const width = Math.max(stadium.data.pitch.length, 2 * half + 2);
+  const target = new THREE.Vector3(0, top * 0.35, screen + depth * 0.5);
+  const up = new THREE.Vector3(0, 0.9, 0.55).normalize();
+  const v = THREE.MathUtils.degToRad(fov) / 2;
+  const h = Math.atan(Math.tan(v) * aspect);
+  // Fit the width across, and the length of the hall (foreshortened by the downward view) up and down.
+  const dist = Math.max((width / 2) / Math.tan(h), (depth * 0.48 + top * 0.25) / Math.tan(v)) * 1.08;
+  return { pos: target.clone().addScaledVector(up, dist), target };
+}
+
+/**
  * Where the seat view looks when it arrives or is recentred. 'near': the middle of the nearest
  * part of the pitch (the centre of the pitch-wide square closest to the seat), so side and corner
  * seats face their own end of the pitch the way a fan does. 'centre': the centre spot.
@@ -109,6 +137,8 @@ export class CameraController {
   private readonly tmp = new THREE.Vector3();
   /** Overview position, scaled to the venue: a basketball arena is far smaller than a circuit. */
   private readonly overviewPos: THREE.Vector3;
+  /** What the overview looks at: the centre spot, or a cinema's seats and screen together. */
+  private readonly overviewTarget: THREE.Vector3;
   /** Venue size relative to the default stadium (1 for every football ground). */
   private readonly scale: number;
 
@@ -121,15 +151,21 @@ export class CameraController {
   ) {
     this.scale = venueScale(stadium);
     this.overviewPos = OVERVIEW_POS.clone().multiplyScalar(this.scale);
+    this.overviewTarget = OVERVIEW_TARGET.clone();
     // A lone grandstand (Formula 1) is seen from across the track, so it faces the camera.
     if (!stadium.sections.some((s) => s.side !== 'S')) this.overviewPos.z *= -1;
+    if (stadium.data.sport === 'cinema') {
+      const pose = cinemaOverview(stadium, camera.aspect || 16 / 9);
+      this.overviewPos.copy(pose.pos);
+      this.overviewTarget.copy(pose.target);
+    }
     camera.fov = ORBIT_FOV;
     camera.near = ORBIT_NEAR;
     camera.position.copy(this.overviewPos);
     camera.updateProjectionMatrix();
 
     const c = (this.controls = new OrbitControls(camera, dom));
-    c.target.copy(OVERVIEW_TARGET);
+    c.target.copy(this.overviewTarget);
     c.enableDamping = true;
     c.dampingFactor = 0.08;
     c.minDistance = 8;
@@ -188,17 +224,17 @@ export class CameraController {
     }
     path.at(0, this.camera.position);
     this.camera.fov = 30;
-    this.camera.lookAt(OVERVIEW_TARGET);
+    this.camera.lookAt(this.overviewTarget);
     this.camera.updateProjectionMatrix();
     this.controls.enabled = false;
-    const q1 = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(end, OVERVIEW_TARGET, THREE.Object3D.DEFAULT_UP));
+    const q1 = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(end, this.overviewTarget, THREE.Object3D.DEFAULT_UP));
     this.startFlight([path], q1, ORBIT_FOV, ORBIT_NEAR, true, duration, () => {
       this.mode = 'orbit';
-      this.controls.target.copy(OVERVIEW_TARGET);
+      this.controls.target.copy(this.overviewTarget);
       this.controls.enabled = true;
       this.controls.update();
     });
-    this.flight!.look = OVERVIEW_TARGET.clone();
+    this.flight!.look = this.overviewTarget.clone();
     this.flight!.intro = true;
   }
 
@@ -210,7 +246,7 @@ export class CameraController {
   /* ---------- commands ---------- */
 
   goOverview(): void {
-    this.flyToOrbitPose(this.overviewPos, OVERVIEW_TARGET);
+    this.flyToOrbitPose(this.overviewPos, this.overviewTarget);
   }
 
   goSection(section: number): void {

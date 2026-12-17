@@ -1,7 +1,8 @@
 import { sql } from "@/lib/db";
 import { CITIES } from "@/lib/catalog/cities";
 import { screenPlan } from "./parse";
-import { createSeatMap } from "./seatmaps";
+import { createStandardScreen } from "@/lib/halls/screens";
+import { HALL_LABELS } from "@/lib/halls/standard";
 import { fresh, runOnce } from "./sync-state";
 
 /**
@@ -14,7 +15,7 @@ const DAYS = 3;
 const MULTIPLEX_SLOTS = ["10:00", "13:15", "16:30", "19:45", "22:45"];
 const SINGLE_SLOTS = ["11:00", "14:30", "18:00", "21:30"];
 
-const LAYOUT_NOTE = "Real cinema; this hall's seat plan isn't published, so the layout is a typical one for its size.";
+const LAYOUT_NOTE = "This cinema hasn't published its seat plan, so the hall is laid out the way Indian screens of its size usually are.";
 
 async function ensureScreens(v: { id: string; name: string; brand: string | null; screens: number; capacity: number | null }) {
   const have = (await sql`select id, name, engine_venue from stadiums where venue_id = ${v.id} and retired_at is null order by name`) as Array<{ id: string; name: string; engine_venue: string }>;
@@ -23,10 +24,10 @@ async function ensureScreens(v: { id: string; name: string; brand: string | null
   for (const [i, p] of plan.entries()) {
     let s = have.find((h) => h.name === p.name);
     if (!s) {
-      const id = await createSeatMap({ venueId: v.id, engineVenue: p.template, name: p.name, sport: "cinema", capacityPublished: v.screens <= 1 ? v.capacity : null, layoutNote: LAYOUT_NOTE });
-      s = { id, name: p.name, engine_venue: p.template };
+      const id = await createStandardScreen({ venueId: v.id, name: p.name, template: p.template, capacity: v.screens <= 1 ? v.capacity : null, layoutNote: LAYOUT_NOTE });
+      s = { id, name: p.name, engine_venue: "custom" };
     }
-    out.push({ id: s.id, template: s.engine_venue, index: i });
+    out.push({ id: s.id, template: p.template, index: i });
   }
   return out;
 }
@@ -50,11 +51,13 @@ async function filmsFor(slug: string, day: string): Promise<Film[]> {
 /** IST date (YYYY-MM-DD) `d` days from today. */
 const istDay = (d: number) => new Date(Date.now() + 5.5 * 3600_000 + d * 86_400_000).toISOString().slice(0, 10);
 
+// Rupees by price category A..D (recliner, prime, executive, classic in a multiplex; balcony to
+// front stalls in a single screen), as Indian halls price them: the back rows dearest.
 const PRICES = {
-  metro: { multiplex: [320, 240, 200, 200], lounge: [650, 650, 650, 650], single: [220, 180, 150, 150] },
-  town: { multiplex: [250, 190, 150, 150], lounge: [500, 500, 500, 500], single: [170, 140, 110, 110] },
+  metro: { multiplex: [600, 350, 280, 200], lounge: [650, 650, 650, 650], single: [250, 180, 150, 100] },
+  town: { multiplex: [450, 260, 200, 150], lounge: [500, 500, 500, 500], single: [180, 140, 110, 80] },
 };
-const LABELS = { multiplex: ["Prime", "Classic", "Classic", "Classic"], lounge: ["Recliner", "Recliner", "Recliner", "Recliner"], single: ["Premium", "Executive", "Classic", "Classic"] };
+const LABELS = HALL_LABELS;
 
 /** Creates the next few days of sample shows for every real cinema in a city (twice a day at most). */
 export async function syncShows(slug: string, force = false): Promise<void> {
