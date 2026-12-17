@@ -72,7 +72,7 @@ test("hall: blocks line up on their aisles; a full-width back row is centred", (
 
 test("hall: sections split where the price changes, and a balcony sits above and behind", () => {
   const { model, sections } = buildHall(ok(SAMPLE_LAYOUT + "\nBalcony\nA: 10 | 10 : A\nB: 10 | 10 : A").layout, "Screen 2");
-  assert.deepEqual(sections.map((s) => s.category), ["D", "D", "D", "C", "C", "C", "B", "B", "B", "A", "A", "A"]);
+  assert.deepEqual(sections.map((s) => s.category), ["D", "D", "D", "C", "C", "C", "B", "B", "B", "A", "A", "A", "A", "A"]);
   const [stalls, balcony] = model.shell.stands[0]!.tiers;
   assert.ok(balcony.frontD > stalls.backD && balcony.frontY > stalls.topY);
   const balconySeat = model.sections.find((s) => s.tier === 2)!.rows[0].seats[0];
