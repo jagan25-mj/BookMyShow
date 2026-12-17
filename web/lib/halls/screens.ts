@@ -3,6 +3,7 @@ import { forget } from "@/lib/memo";
 import type { User } from "@/lib/session";
 import { insertSeatMap, type EngineStadium } from "@/lib/live/seatmaps";
 import { buildHall, parseLayout, type HallLayout } from "./layout";
+import { standardHall } from "./standard";
 import { parseShowUpload, type UploadShow } from "./upload";
 
 /**
@@ -64,6 +65,21 @@ export async function setPartner(user: User, venueId: string, organizerId: strin
   await sql`insert into audit_log (actor_id, action, entity, entity_id, detail) values (${user.id}, 'partner', 'venue', ${venueId}, ${JSON.stringify({ organizerId })})`;
   forget("movies:", "showtimes:", "venues:", "search:", "events:");
   return { removed };
+}
+
+/**
+ * A screen with the typical Indian hall for its size (see standard.ts), for a real cinema that
+ * hasn't drawn its own. Marked approximate, with a note saying so on the booking page.
+ */
+export async function createStandardScreen(opts: { venueId: string; name: string; template: string; capacity: number | null; layoutNote: string }): Promise<string> {
+  const parsed = parseLayout(standardHall(opts.template, opts.capacity));
+  if (!parsed.ok) throw new Error(`standard hall ${opts.template}: ${parsed.error}`);
+  const { model, sections } = buildHall(parsed.layout, opts.name);
+  return insertSeatMap(
+    { venueId: opts.venueId, engineVenue: "custom", name: opts.name, sport: "cinema", capacityPublished: opts.capacity, layoutNote: opts.layoutNote, isApproximate: true, layout: parsed.layout },
+    model as unknown as EngineStadium,
+    sections,
+  );
 }
 
 export type LayoutResult = { ok: true; screenId: string; seats: number; moved: number; removed: number } | { ok: false; error: string };

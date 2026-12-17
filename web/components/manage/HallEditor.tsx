@@ -76,6 +76,7 @@ export function HallEditor({ venueId, screenId, name, initial }: { venueId: stri
             <li><code>.</code> is one empty seat space, such as a pillar or a wheelchair space: <code>B: 3 . 3 | 12 | 7</code>.</li>
             <li><code>-</code> leaves a block empty in that row: <code>C: - | 12 | 7</code>.</li>
             <li>Categories run from A (dearest) to D; a row without one is C. Seats are numbered from the left as you face the screen.</li>
+            <li>Add <code>recliner</code> after the category for a row of recliners: <code>P: 4 | 10 | 4 : A recliner</code>.</li>
             <li>A line without a colon starts a level, such as <code>Balcony</code>; write <code>Recliners (wide seats)</code> for recliners.</li>
           </ul>
         </details>

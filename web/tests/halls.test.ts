@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildHall, modelSeatCount, parseLayout, SAMPLE_LAYOUT } from "../lib/halls/layout.ts";
 import { parseShowUpload } from "../lib/halls/upload.ts";
+import { rowLetters, singleScreen, STANDARD_HALLS, standardHall } from "../lib/halls/standard.ts";
 
 const ok = (text: string) => {
   const r = parseLayout(text);
@@ -71,7 +72,7 @@ test("hall: blocks line up on their aisles; a full-width back row is centred", (
 
 test("hall: sections split where the price changes, and a balcony sits above and behind", () => {
   const { model, sections } = buildHall(ok(SAMPLE_LAYOUT + "\nBalcony\nA: 10 | 10 : A\nB: 10 | 10 : A").layout, "Screen 2");
-  assert.deepEqual(sections.map((s) => s.category), ["D", "D", "D", "C", "C", "C", "B", "B", "B", "A", "A", "A"]);
+  assert.deepEqual(sections.map((s) => s.category), ["D", "D", "D", "C", "C", "C", "B", "B", "B", "A", "A", "A", "A", "A"]);
   const [stalls, balcony] = model.shell.stands[0]!.tiers;
   assert.ok(balcony.frontD > stalls.backD && balcony.frontY > stalls.topY);
   const balconySeat = model.sections.find((s) => s.tier === 2)!.rows[0].seats[0];
@@ -121,4 +122,49 @@ test("upload: every bad line is reported at once", () => {
   assert.match(r.errors[1], /^Line 2: no screen called "Screen 9"; "Avatar" matches more than one film; give the full name; "25:00" isn't a 24-hour time like 13:30; "X=1" isn't a price/);
   assert.match(r.errors[2], /^Line 3: expected 7 fields/);
   assert.match(r.errors[3], /^Lines 4 and 5 both start a show on the same screen at 10:00 on 2026-12-18/);
+});
+
+test("layout: recliner rows are wider, deeper and named", () => {
+  const r = ok("A: 7 | 12 | 7 : D\nB: 4 | 8 | 4 : A recliner");
+  assert.equal(r.layout.levels[0].rows[1].recliner, true);
+  assert.equal(r.layout.levels[0].rows[1].category, "A");
+  const { model, sections } = buildHall(r.layout, "Screen");
+  const front = model.sections[1].rows[0].seats;
+  const back = model.sections.find((s) => s.rows[0].label === "B" && s.id === "5")!.rows[0].seats;
+  assert.ok(back[1][1] - back[0][1] > 0.9 && front[1][1] - front[0][1] < 0.6);
+  assert.equal(Math.round((back[0][3] - front[0][3]) * 100) / 100, 1.05); // row A's depth in front of the recliners
+  assert.match(sections[4].name, /^Stalls · Recliners · Centre · Row B$/);
+  assert.equal(parseLayout("A: 4 : recliner").ok, true);
+  assert.equal(parseLayout("A: 4 : Z recliner").ok, false);
+});
+
+test("standard halls: rows lettered from the screen without I or O, cheapest in front, recliners at the back", () => {
+  assert.equal(rowLetters(26).join(""), "ABCDEFGHJKLMNPQRSTUVWXYZAAAB");
+  for (const [name, text] of Object.entries(STANDARD_HALLS)) {
+    const r = ok(text);
+    const rows = r.layout.levels[0].rows;
+    assert.ok(!rows.some((x) => /[IO]/.test(x.label)), name);
+    if (name !== "hall-lounge") {
+      assert.equal(rows[0].label, "A");
+      assert.equal(rows[0].category, "D", `${name} front row`);
+      // Never cheaper further back.
+      const rank = (c: string) => "DCBA".indexOf(c);
+      rows.forEach((x, i) => i && assert.ok(rank(x.category) >= rank(rows[i - 1].category), `${name} row ${x.label}`));
+    }
+    if (["hall-s", "hall-m", "hall-l"].includes(name)) assert.equal(rows.at(-1)!.recliner, true, name);
+    buildHall(r.layout, name);
+  }
+  const sizes = Object.fromEntries(Object.entries(STANDARD_HALLS).map(([k, t]) => [k, ok(t).seats]));
+  assert.ok(sizes["hall-s"] < sizes["hall-m"] && sizes["hall-m"] < sizes["hall-l"] && sizes["hall-l"] < sizes["hall-xl"]);
+});
+
+test("standard halls: a single screen follows its published capacity, balcony dearest", () => {
+  for (const cap of [300, 700, 1200]) {
+    const r = ok(singleScreen(cap));
+    assert.ok(Math.abs(r.seats - cap) / cap < 0.1, `${cap} -> ${r.seats}`);
+    assert.equal(r.layout.levels[1].name, "Balcony");
+    assert.ok(r.layout.levels[1].rows.every((x) => x.category === "A"));
+  }
+  assert.equal(standardHall("hall-single", 450), singleScreen(450));
+  assert.equal(standardHall("hall-unknown"), STANDARD_HALLS["hall-m"]);
 });

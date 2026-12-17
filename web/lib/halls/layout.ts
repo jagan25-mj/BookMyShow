@@ -15,8 +15,9 @@
  * A line without a colon starts a level (Stalls, Balcony; add "(wide seats)" for recliners).
  * In a row, a number is that many seats side by side, "|" is an aisle, "." is one empty seat
  * space and "-" is a block left empty in that row. The last ": X" is the row's price category,
- * A (dearest) to D; without it the row is C. Seats are numbered 1, 2, 3... from the left as you
- * face the screen.
+ * A (dearest) to D; without it the row is C. Add "recliner" after it (": A recliner") for a row
+ * of wide recliners with more legroom, as at the back of most multiplex screens. Seats are
+ * numbered 1, 2, 3... from the left as you face the screen.
  */
 
 export type Category = "A" | "B" | "C" | "D";
@@ -26,6 +27,8 @@ export interface LayoutRow {
   /** Blocks between aisles, left to right; null where the row leaves that block empty. Each block is runs of seats (> 0) and gaps (< 0, in seat spaces). */
   blocks: Array<number[] | null>;
   category: Category;
+  /** Wide recliners with more legroom. */
+  recliner?: boolean;
 }
 
 export interface LayoutLevel {
@@ -72,10 +75,13 @@ export function parseLayout(text: string): ParseResult {
     if (!/^[A-Z0-9]{1,3}$/.test(label)) return { ok: false, error: `${at}: a row name is 1 to 3 letters or digits, such as A or AA.` };
     if (level.rows.some((r) => r.label === label)) return { ok: false, error: `${at}: ${level.name} already has a row ${label}.` };
     let category: Category = "C";
+    let recliner = false;
     if (parts.length === 3) {
-      const c = parts[2].toUpperCase();
-      if (!CATEGORIES.has(c)) return { ok: false, error: `${at}: the price category is A, B, C or D.` };
-      category = c as Category;
+      const words = parts[2].toUpperCase().split(/\s+/).filter(Boolean);
+      recliner = words.some((w) => /^RECLINERS?$|^WIDE$/.test(w));
+      const c = words.filter((w) => !/^RECLINERS?$|^WIDE$/.test(w));
+      if (c.length > 1 || (c.length === 1 && !CATEGORIES.has(c[0]))) return { ok: false, error: `${at}: end the row with its price category, A, B, C or D, and "recliner" for recliners.` };
+      if (c.length) category = c[0] as Category;
     }
     const blocks: Array<number[] | null> = [];
     for (const chunk of parts[1].split("|")) {
@@ -101,7 +107,7 @@ export function parseLayout(text: string): ParseResult {
     const n = blocks.reduce((m, b) => m + (b ?? []).reduce((k, r) => k + Math.max(0, r), 0), 0);
     if (n > LIMITS.seatsPerRow) return { ok: false, error: `${at}: row ${label} has ${n} seats; the most a row can have is ${LIMITS.seatsPerRow}.` };
     if (level.rows.length >= LIMITS.rowsPerLevel) return { ok: false, error: `${at}: ${level.name} has more than ${LIMITS.rowsPerLevel} rows.` };
-    level.rows.push({ label, blocks, category });
+    level.rows.push(recliner ? { label, blocks, category, recliner } : { label, blocks, category });
     seats += n;
   }
   const empty = levels.find((l) => !l.rows.length);
@@ -158,15 +164,16 @@ export function buildHall(layout: HallLayout, name: string): { model: HallModel;
   const placed: Placed[] = [];
   let halfWidth = 0;
   let spacingMax = 0.55;
+  const spacingOf = (level: LayoutLevel, row: LayoutRow) => (level.wide || row.recliner ? 0.95 : 0.55);
   layout.levels.forEach((level, li) => {
-    const s = level.wide ? 0.95 : 0.55;
-    spacingMax = Math.max(spacingMax, s);
-    const gap = AISLE + s;
     const K = Math.max(...level.rows.map((r) => r.blocks.length));
+    const gap = AISLE + 0.55;
     // Column widths for rows that have every block.
-    const width = Array.from({ length: K }, (_, k) => Math.max(0, ...level.rows.filter((r) => r.blocks.length === K && r.blocks[k]).map((r) => (blockUnits(r.blocks[k]!) - 1) * s)));
+    const width = Array.from({ length: K }, (_, k) => Math.max(0, ...level.rows.filter((r) => r.blocks.length === K && r.blocks[k]).map((r) => (blockUnits(r.blocks[k]!) - 1) * spacingOf(level, r))));
     const total = width.reduce((m, w) => m + w, 0) + (K - 1) * gap;
     level.rows.forEach((row, ri) => {
+      const s = spacingOf(level, row);
+      spacingMax = Math.max(spacingMax, s);
       const m = row.blocks.length;
       let left: number[];
       let span: number[];
@@ -199,7 +206,7 @@ export function buildHall(layout: HallLayout, name: string): { model: HallModel;
         }
         // Rows belong together in a section while they have the same blocks and price.
         const mask = row.blocks.map((x) => (x ? "1" : "0")).join("");
-        placed.push({ level: li, row: ri, block: k, key: `${m}/${mask}/${row.category}`, seats });
+        placed.push({ level: li, row: ri, block: k, key: `${m}/${mask}/${row.category}/${row.recliner ? "r" : ""}`, seats });
       });
     });
   });
@@ -212,16 +219,23 @@ export function buildHall(layout: HallLayout, name: string): { model: HallModel;
 
   // Front to back: each level's rows rise away from the screen; a balcony sits above and behind.
   const tiers: TierLayout[] = [];
+  const rowDs: number[][] = [];
   layout.levels.forEach((level, li) => {
     const rows = level.rows.length;
     const prev = tiers[li - 1];
     const rowDepth = level.wide ? 1.5 : li === 0 ? 1.05 : 1.0;
+    // Recliner rows need more legroom; every other row keeps the level's depth.
+    const depthOf = (r: number) => (level.wide || level.rows[r].recliner ? 1.5 : rowDepth);
     // Long stalls rise more gently, so a big single screen stays a believable height.
     const rise = li === 0 ? (rows <= 16 ? 0.7352 : Math.max(0.3, 11.03 / (rows - 1))) : 0.7002;
     const frontD = prev ? prev.backD + 0.8 : 0;
     const frontY = prev ? prev.topY + 3.2 : 0.3;
     const rowY = Array.from({ length: rows }, (_, i) => round(frontY + i * rise));
-    tiers.push({ id: li + 1, name: level.name, frontD: round(frontD, 3), frontY: round(frontY, 3), backD: round(frontD + rows * rowDepth, 3), topY: round(frontY + (rows - 1) * rise, 3), rise: round(rise, 4), rowDepth, parapet: li === 0 ? 0.5 : 1, rowY });
+    const rowD: number[] = [];
+    let d = frontD;
+    for (let r = 0; r < rows; r++) { rowD.push(d); d += depthOf(r); }
+    tiers.push({ id: li + 1, name: level.name, frontD: round(frontD, 3), frontY: round(frontY, 3), backD: round(d, 3), topY: round(frontY + (rows - 1) * rise, 3), rise: round(rise, 4), rowDepth, parapet: li === 0 ? 0.5 : 1, rowY });
+    rowDs.push(rowD);
   });
   const last = tiers[tiers.length - 1];
   const outerD = round(last.backD + 4, 3);
@@ -242,15 +256,16 @@ export function buildHall(layout: HallLayout, name: string): { model: HallModel;
         const rows: Row[] = [];
         for (let r = start; r < end; r++) {
           const p = placed.find((q) => q.level === li && q.row === r && q.block === k)!;
-          const d = t.frontD + r * t.rowDepth;
-          const z = round(zFront + d + INSET);
+          const z = round(zFront + rowDs[li][r] + INSET);
           rows.push({ n: r - start + 1, label: level.rows[r].label, seats: p.seats.map((s) => [s.n, s.x, t.rowY[r], z, -3.1416] as SeatTuple) });
         }
-        sections.push({ id: String(sections.length + 1), tier: li + 1, zone: "end", side: "S", rowDepth: t.rowDepth, ...(start ? { rowOffset: start } : {}), rows });
+        const depth = level.wide || level.rows[start].recliner ? 1.5 : t.rowDepth;
+        sections.push({ id: String(sections.length + 1), tier: li + 1, zone: "end", side: "S", rowDepth: depth, ...(start ? { rowOffset: start } : {}), rows });
         const names = BLOCK_NAMES[blocks];
         const block = blocks === 1 ? "" : ` · ${names?.[k] ?? `Block ${k + 1}`}`;
         const span = end - start === 1 ? `Row ${level.rows[start].label}` : `Rows ${level.rows[start].label}–${level.rows[end - 1].label}`;
-        info.push({ name: `${level.name}${block} · ${span}`, tier: li + 1, category: level.rows[start].category });
+        const kind = level.rows[start].recliner && !level.wide && !/recliner/i.test(level.name) ? " · Recliners" : "";
+        info.push({ name: `${level.name}${kind}${block} · ${span}`, tier: li + 1, category: level.rows[start].category });
       }
       start = end;
     }
@@ -289,4 +304,4 @@ F: 7 | 12 | 7 : C
 G: 7 | 12 | 7 : B
 H: 7 | 12 | 7 : B
 J: 7 | 12 | 7 : B
-K: 24 : A`;
+K: 4 | 10 | 4 : A recliner`;

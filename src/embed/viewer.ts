@@ -203,15 +203,18 @@ export async function createStadiumViewer(host: HTMLElement, opts: ViewerOptions
   ctx.scene.add(pitch, steps);
   const aisles = buildAisles(data);
   const handrails = buildHandrails(data, findAisles(data));
+  // A cinema is seen from inside the auditorium: no ceiling over the rows (it would hide them from
+  // every view above the seats), and no gates, car parks or neighbouring buildings outside.
+  const cinema = data.sport === 'cinema';
   const shell = data.shell ? buildShell(data.shell) : null;
-  const roof = data.shell ? buildRoof(data.shell) : null;
+  const roof = data.shell && !cinema ? buildRoof(data.shell) : null;
   const details = data.shell ? buildDetails(data.shell) : null;
   const openings = data.shell ? buildOpenings(data.shell) : null;
-  const surroundings = data.shell ? buildSurroundings(data.shell) : null;
+  const surroundings = data.shell && !cinema ? buildSurroundings(data.shell) : null;
   for (const o of [aisles, handrails, shell, details, openings, roof?.group, surroundings]) if (o) ctx.scene.add(o);
   const vipGroup = boxes.boxes.length ? buildVipBoxes(stadium, boxes.boxes) : null;
   if (vipGroup) ctx.scene.add(vipGroup);
-  const facilityList = findFacilities(data);
+  const facilityList = cinema ? [] : findFacilities(data);
   const facilities = new FacilityLayer(facilityList);
   ctx.scene.add(facilities.group);
   const built: Array<THREE.Object3D | null | undefined> = [steps, aisles, handrails, shell, details, openings, roof?.group, vipGroup, pitch.getObjectByName('venue-structures')];
@@ -404,7 +407,7 @@ export async function createStadiumViewer(host: HTMLElement, opts: ViewerOptions
 
   // Fly in over the ground on the first visit, as the stand-alone viewer does.
   const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches || navigator.webdriver;
-  if (opts.venueName && !quiet) {
+  if (opts.venueName && !quiet && !cinema) {
     camera.playIntro();
     // Signs over the whole ground would bury the title; they come back as the flight lands.
     facilities.setShown(false);
