@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { BookingClient } from "@/components/BookingClient";
 import { dateTimeLabel } from "@/lib/format";
-import { eventById, seatMap, seatState } from "@/lib/queries";
+import { eventById, seatMap, seatState, stadiumUrl } from "@/lib/queries";
 import { requireUser } from "@/lib/session";
 import { paymentsEnabled } from "@/lib/site";
 
@@ -30,7 +30,7 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
       {event.is_approximate && event.layout_note && <p className="mb-2 px-1 text-xs text-muted" data-testid="layout-note">{event.layout_note}</p>}
       <BookingClient
         eventId={event.id}
-        stadiumUrl={`/engine/data/venues/${map.engine_venue}/stadium.json`}
+        stadiumUrl={stadiumUrl(map)}
         seatCount={map.seat_count}
         sectionCategory={map.section_category}
         prices={event.prices.map((p) => ({ id: p.price_category, label: p.label, price: p.price_paise, fee: p.fee_paise }))}

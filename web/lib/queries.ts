@@ -217,14 +217,21 @@ export const eventById = (id: string) => (/^[0-9a-f-]{36}$/.test(id) ? memo(`eve
 /** What the 3D viewer needs: the seat map to load and each section's price category. */
 async function seatMapDb(eventId: string) {
   const rows = await sql`
-    select s.engine_venue, s.seat_count, array_agg(sec.price_category order by sec.section_index) as section_category
+    select s.id as stadium_id, s.engine_venue, s.seat_count, array_agg(sec.price_category order by sec.section_index) as section_category
       from events e
       join stadiums s on s.id = e.stadium_id
       join stadium_sections sec on sec.stadium_id = s.id
      where e.id = ${eventId}
      group by s.id`;
-  return rows[0] as { engine_venue: string; seat_count: number; section_category: string[] } | undefined;
+  return rows[0] as { stadium_id: string; engine_venue: string; seat_count: number; section_category: string[] } | undefined;
 }
+
+/**
+ * Where the viewer loads a seat map's 3D model: a template the engine build ships, or a hall
+ * its cinema drew, built from the layout on request.
+ */
+export const stadiumUrl = (map: { stadium_id: string; engine_venue: string }) =>
+  map.engine_venue === "custom" ? `/api/screens/${map.stadium_id}/model` : `/engine/data/venues/${map.engine_venue}/stadium.json`;
 
 export interface SeatState {
   held: number[];
@@ -455,7 +462,7 @@ async function venueDb(slug: string): Promise<VenueDetail | null> {
       from venues v join cities ci on ci.slug = v.city_slug
      where v.slug = ${slug} and not v.is_demo`)[0] as VenueDetail | undefined;
   if (!v) return null;
-  v.screens_list = (await sql`select id, name, seat_count, engine_venue, is_approximate, layout_note from stadiums where venue_id = ${v.id} order by name`) as VenueDetail["screens_list"];
+  v.screens_list = (await sql`select id, name, seat_count, engine_venue, is_approximate, layout_note from stadiums where venue_id = ${v.id} and retired_at is null order by name`) as VenueDetail["screens_list"];
   v.events = (await sql`
     select e.id, e.slug, e.title, e.starts_at, m.slug as movie_slug, e.format, e.language, s.name as screen, e.source
       from events e join stadiums s on s.id = e.stadium_id left join movies m on m.id = e.movie_id

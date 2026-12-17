@@ -22,7 +22,8 @@ export default async function NewEvent() {
   const screens = (await sql`
     select s.id, s.name, v.name as venue, c.name as city, s.seat_count
       from stadiums s join venues v on v.id = s.venue_id join cities c on c.slug = v.city_slug
-     where s.sport = 'cinema' and not v.is_demo
+     where s.sport = 'cinema' and not v.is_demo and s.retired_at is null
+       and (v.partner_organizer_id is null or v.partner_organizer_id = any(${orgs.map((o) => o.id)}::uuid[]))
      order by c.name, v.name, s.name limit 2000`) as Array<{ id: string; name: string; venue: string; city: string; seat_count: number }>;
   const films = (await sql`
     select id, title, languages from movies where source in ('tmdb', 'wikipedia') and release_date > current_date - 90

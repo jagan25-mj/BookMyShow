@@ -1,5 +1,7 @@
 import { AdminBookingCancel, PromoForm, PromoToggle, RefundRetry, RoleEditor, RollForward } from "@/components/manage/AdminControls";
+import { CinemaPartnerForm } from "@/components/manage/CinemaPartnerForm";
 import { DataSources } from "@/components/manage/DataSources";
+import Link from "next/link";
 import { sql } from "@/lib/db";
 import { dateTimeLabel, rupees } from "@/lib/format";
 import { currentCity } from "@/lib/queries";
@@ -37,6 +39,12 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
      where ${q} = '' or p.email ilike ${"%" + q + "%"} or p.full_name ilike ${"%" + q + "%"}
      order by p.created_at desc limit 50`) as Array<{ user_id: string; email: string; full_name: string | null; role: "customer" | "organizer" | "admin"; orgs: string | null }>;
   const orgs = (await sql`select id, name from organizers order by name`) as Array<{ id: string; name: string }>;
+  const partners = (await sql`
+    select v.id, v.name, c.name as city, o.name as organizer,
+           (select count(*) from stadiums s where s.venue_id = v.id and s.retired_at is null and s.engine_venue = 'custom')::int as drawn,
+           (select count(*) from stadiums s where s.venue_id = v.id and s.retired_at is null)::int as screens
+      from venues v join cities c on c.slug = v.city_slug join organizers o on o.id = v.partner_organizer_id
+     order by c.name, v.name limit 100`) as Array<{ id: string; name: string; city: string; organizer: string; drawn: number; screens: number }>;
   const bookings = (await sql`
     select b.ref, b.status, b.payment, b.total_paise::int, b.created_at, p.email, e.title, e.starts_at,
            exists (select 1 from payments pm where pm.booking_id = b.id and pm.status = 'refund_pending') as refund_pending
@@ -142,6 +150,21 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
           </div>
           <PromoForm />
         </div>
+      </section>
+      <section className="mt-10" aria-labelledby="partners">
+        <h2 id="partners" className="font-display text-2xl font-bold">Cinema partners</h2>
+        <p className="mt-1 text-sm text-muted">A cinema linked to its organizer runs its own shows and draws its own halls; Grandstand stops making sample shows there.</p>
+        <CinemaPartnerForm orgs={orgs} />
+        {!!partners.length && (
+          <ul className="mt-4 divide-y divide-line rounded-2xl border border-line bg-card text-sm">
+            {partners.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-baseline justify-between gap-2 px-5 py-3">
+                <Link href={`/organizer/cinemas/${p.id}`} className="font-semibold hover:underline">{p.name}, {p.city}</Link>
+                <span className="text-muted">{p.organizer} · {p.drawn} of {p.screens} screens drawn</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </div>
   );
